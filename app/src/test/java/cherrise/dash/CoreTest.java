@@ -22,6 +22,7 @@ public final class CoreTest {
         expr();
         engine();
         derive();
+        signedBits();
         model();
         demo();
         recorder();
@@ -104,6 +105,18 @@ public final class CoreTest {
         check(Double.isNaN(e.latest("kw")), "clearHistory");
     }
 
+    static void signedBits() throws Exception {
+        Model.Dashboard d = Model.parse("t", "{\"signals\":{\"p\":{\"source\":\"x\",\"signed_bits\":10,\"scale\":2}}}");
+        SignalEngine e = new SignalEngine();
+        List<Model.Dashboard> l = new ArrayList<>(); l.add(d);
+        e.configure(l);
+        e.onRaw("x", 1023, 0); near(e.latest("p"), -2, "10-bit 1023 = -1 (x scale 2)");
+        e.onRaw("x", 1005, 1); near(e.latest("p"), -38, "10-bit 1005 = -19");
+        e.onRaw("x", 110, 2); near(e.latest("p"), 220, "positive stays positive");
+        e.onRaw("x", 511, 3); near(e.latest("p"), 1022, "max positive");
+        e.onRaw("x", 512, 4); near(e.latest("p"), -1024, "min negative");
+    }
+
     static void derive() throws Exception {
         Model.Dashboard d = Model.parse("t", "{\"derived\":[{\"name\":\"kw\",\"derive\":\"e\",\"window_s\":20,\"factor\":-0.001}]}");
         SignalEngine e = new SignalEngine();
@@ -163,11 +176,11 @@ public final class CoreTest {
         double maxKw = -1e9, maxSpeed = 0;
         for (long t = 0; t <= 300000; t += 125) {
             demo.step(e, t);
-            double kw = e.latest("batt_kw");
+            double kw = e.latest("batt_kw_est");
             if (!Double.isNaN(kw)) maxKw = Math.max(maxKw, kw);
             if (!Double.isNaN(e.latest("speed"))) maxSpeed = Math.max(maxSpeed, e.latest("speed"));
         }
-        check(maxKw > 20 && maxKw < 200, "demo estimated battery power plausible: " + maxKw);
+        check(maxKw > 20 && maxKw < 200, "demo battery power estimate plausible: " + maxKw);
         check(maxSpeed > 100 && maxSpeed < 170, "demo speed plausible: " + maxSpeed);
         double soc = e.latest("hv_soc");
         check(soc < 82 && soc > 70, "soc drains plausibly: " + soc);

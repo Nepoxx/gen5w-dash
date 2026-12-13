@@ -89,7 +89,14 @@ public final class SignalEngine {
         synchronized (this) { targets = bySource.get(key); }
         series("raw:" + key).add(t, value);
         if (targets == null) return;
-        for (Model.SignalDef s : targets) putDirect(s.name, value * s.scale + s.offset, t);
+        for (Model.SignalDef s : targets) {
+            double v = value;
+            if (s.signedBits > 0) {
+                double full = Math.pow(2, s.signedBits);
+                if (v >= full / 2 && v < full) v -= full;
+            }
+            putDirect(s.name, v * s.scale + s.offset, t);
+        }
     }
 
     /** Sets a named signal directly (demo source, or sources that already produce final units). */

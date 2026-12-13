@@ -1,34 +1,41 @@
 {
   "order": 2,
   "title": "EV (head unit)",
-  "_note": "Everything here comes from the head unit itself: the cluster battery packet (cluster.*) and HEV flags. It has NO live motor power, pack voltage/current or per-cell data; battery power is estimated from the energy counter over 30 s. Demo mode feeds all of it.",
+  "_note": "From the head unit: HEV flags (live motor power, auxiliary loads) and the cluster battery packet (pack min temp, SOC, energy, outside temp). Motor power is MCU_MG1PWRAVNKWVAL, a signed 10-bit value read as 1 kW per count (fits the battery energy within ~30% on a test drive; calibrate with your own data). No pack voltage/current, per-cell data or coolant temps exist on this unit.",
   "signals": {
     "speed":         {"source": "hscan.getCarSpeed",            "unit": "km/h", "label": "Speed"},
+    "motor_kw":      {"source": "com_hkmc_micom_hev.flag.MCU_MG1PWRAVNKWVAL", "unit": "kW", "label": "Motor power", "signed_bits": 10},
+    "climate_kw":    {"source": "com_hkmc_micom_hev.flag.DATC_CLMTPWRCNSMPTN_W", "unit": "kW", "label": "Climate", "scale": 0.02},
+    "ecu_kw":        {"source": "com_hkmc_micom_hev.flag.PWR_OTHER_ECU",         "unit": "kW", "label": "Electronics", "scale": 0.01},
+    "batheat_kw":    {"source": "com_hkmc_micom_hev.flag.XEV_BATHEATPWRMONCON_W", "unit": "kW", "label": "Battery heater", "scale": 0.1},
     "hv_soc":        {"source": "cluster.batt_soc_raw",         "unit": "%",    "label": "Battery", "scale": 0.5},
     "batt_temp_min": {"source": "cluster.batt_min_temp_c",      "unit": "°C",   "label": "Pack min temp"},
     "energy_wh":     {"source": "cluster.batt_energy_raw",      "unit": "Wh",   "label": "Remaining energy", "scale": 2},
-    "out_temp":      {"source": "cluster.out_temp_raw",         "unit": "°C",   "label": "Outside", "scale": 0.5, "offset": -40},
-    "climate_kw":    {"source": "com_hkmc_micom_hev.flag.DATC_CLMTPWRCNSMPTN_W", "unit": "kW", "label": "Climate", "scale": 0.02}
+    "out_temp":      {"source": "cluster.out_temp_raw",         "unit": "°C",   "label": "Outside", "scale": 0.5, "offset": -40}
   },
   "derived": [
-    {"name": "batt_kw", "derive": "energy_wh", "window_s": 30, "factor": -0.001, "unit": "kW", "label": "Battery power (30 s avg)"}
+    {"name": "aux_kw",       "expr": "climate_kw + ecu_kw + batheat_kw", "unit": "kW", "label": "Auxiliaries"},
+    {"name": "batt_kw_est",  "expr": "motor_kw + aux_kw", "unit": "kW", "label": "Battery power (estimate)"},
+    {"name": "batt_kw_avg",  "derive": "energy_wh", "window_s": 60, "factor": -0.001, "unit": "kW", "label": "From energy counter (60 s avg)"}
   ],
   "panels": [
-    {"type": "stat", "title": "Battery power (30 s avg, positive = discharge)", "pos": [0, 0, 6, 5], "signal": "batt_kw", "decimals": 0, "spark": true,
+    {"type": "stat", "title": "Motor power (negative = regen)", "pos": [0, 0, 6, 5], "signal": "motor_kw", "decimals": 0, "spark": true,
      "thresholds": [{"color": "#5794F2"}, {"value": 0, "color": "#73BF69"}, {"value": 100, "color": "#FF9830"}, {"value": 140, "color": "#F2495C"}]},
     {"type": "stat", "title": "Speed", "pos": [6, 0, 6, 5], "signal": "speed", "decimals": 0},
     {"type": "stat", "title": "Battery", "pos": [12, 0, 6, 5], "signal": "hv_soc", "decimals": 1,
      "thresholds": [{"color": "#F2495C"}, {"value": 15, "color": "#FF9830"}, {"value": 30, "color": "#73BF69"}]},
     {"type": "stat", "title": "Pack min temperature", "pos": [18, 0, 6, 5], "signal": "batt_temp_min", "decimals": 0, "spark": true,
      "thresholds": [{"color": "#5794F2"}, {"value": 10, "color": "#73BF69"}, {"value": 40, "color": "#FF9830"}, {"value": 50, "color": "#F2495C"}]},
-    {"type": "timeseries", "title": "Battery power estimate (kW)", "pos": [0, 5, 16, 9],
-     "series": [{"signal": "batt_kw", "color": "#73BF69", "fill": true}]},
-    {"type": "bar", "title": "Temperatures", "pos": [16, 5, 8, 9], "min": -20, "max": 60, "unit": "°C", "decimals": 0,
-     "series": [{"signal": "batt_temp_min", "label": "Pack (min cell)"}, {"signal": "out_temp", "label": "Outside"}],
-     "thresholds": [{"color": "#5794F2"}, {"value": 10, "color": "#73BF69"}, {"value": 40, "color": "#FF9830"}, {"value": 50, "color": "#F2495C"}]},
-    {"type": "timeseries", "title": "Pack min temperature (°C)", "pos": [0, 14, 12, 8],
+    {"type": "timeseries", "title": "Motor power (kW)", "pos": [0, 5, 16, 9],
+     "series": [{"signal": "motor_kw", "color": "#73BF69", "fill": true}]},
+    {"type": "bar", "title": "Loads (kW)", "pos": [16, 5, 8, 9], "min": 0, "max": 3, "unit": "kW", "decimals": 2,
+     "series": [{"signal": "climate_kw", "label": "Climate", "color": "#19C3D2"}, {"signal": "ecu_kw", "label": "Electronics", "color": "#B877D9"},
+                {"signal": "batheat_kw", "label": "Battery heater", "color": "#FF9830"}]},
+    {"type": "timeseries", "title": "Battery power: live estimate vs energy-counter average (kW)", "pos": [0, 14, 12, 8],
+     "series": [{"signal": "batt_kw_est", "color": "#F2495C"}, {"signal": "batt_kw_avg", "color": "#FADE2A"}]},
+    {"type": "timeseries", "title": "Pack min / outside temperature (°C)", "pos": [12, 14, 6, 8],
      "series": [{"signal": "batt_temp_min", "color": "#F2495C"}, {"signal": "out_temp", "color": "#5794F2"}]},
-    {"type": "timeseries", "title": "Remaining energy (Wh) and climate power (kW)", "pos": [12, 14, 12, 8],
-     "series": [{"signal": "energy_wh", "color": "#B877D9"}, {"signal": "climate_kw", "color": "#19C3D2"}]}
+    {"type": "timeseries", "title": "Remaining energy (Wh)", "pos": [18, 14, 6, 8],
+     "series": [{"signal": "energy_wh", "color": "#B877D9"}]}
   ]
 }

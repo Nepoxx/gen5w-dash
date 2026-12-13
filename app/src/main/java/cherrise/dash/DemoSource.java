@@ -62,6 +62,9 @@ public final class DemoSource {
         engine.putDirect("batt_temp_min", Math.round(tBattery), t);
         engine.putDirect("out_temp", 8, t);
         engine.putDirect("climate_kw", 0.3 + 0.9 * Math.max(0, 1 - phase[0] / 60 % 1), t);
+        engine.putDirect("motor_kw", Math.round(kw), t);   // the real flag is whole kW
+        engine.putDirect("ecu_kw", 0.5 + 0.2 * Math.sin(phase[0] / 7), t);
+        engine.putDirect("batheat_kw", tBattery < 20 ? 1.5 : 0, t);
         engine.putDirect("hv_v", hvV, t);
         engine.putDirect("hv_a", hvA, t);
         engine.putDirect("hv_soc", soc, t);

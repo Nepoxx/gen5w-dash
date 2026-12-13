@@ -21,6 +21,8 @@ public final class Model {
     public static final class SignalDef {
         public String name, source, unit = "", label;
         public double scale = 1, offset = 0;
+        /** if > 0, the raw value is a two's-complement integer of this many bits (e.g. 10: 1023 means -1) */
+        public int signedBits = 0;
     }
 
     /** A signal computed from other signals. Either {@code expr}, or {@code integrate} (value integrated over hours). */
@@ -98,6 +100,8 @@ public final class Model {
                 s.label = o.optString("label", name);
                 s.scale = o.optDouble("scale", 1);
                 s.offset = o.optDouble("offset", 0);
+                s.signedBits = o.optInt("signed_bits", 0);
+                if (s.signedBits < 0 || s.signedBits > 31) throw new JSONException("signal '" + name + "': signed_bits must be 0..31");
                 d.signals.put(name, s);
             }
         }

@@ -24,6 +24,9 @@ final class DataRunner {
     private int cycle;
 
     final Recorder recorder = new Recorder();
+    final EventLog events = new EventLog();
+    private ListenerTap tap;
+    private String tapReport = "";
     volatile boolean demoMode;
     volatile String status = "";
     private volatile List<FactoryService> services;
@@ -133,7 +136,18 @@ final class DataRunner {
                     }
                     for (String n : engine.signalNames()) cols.add("sig:" + n);
                     recorder.start(dir, name, cols, now);
-                    Storage.writeAll(new java.io.File(dir, name + ".meta.txt"), meta + "\n" + serviceReport(list, demoMode));
+                    tapReport = "";
+                    if (!demoMode && list != null) {
+                        try {
+                            events.start(new java.io.File(dir, name + ".events.csv"));
+                            tap = new ListenerTap(events);
+                            tap.registerAll(list, context.getClassLoader());
+                            StringBuilder tr = new StringBuilder("\n[callback taps]\n");
+                            for (String l : tap.report) tr.append("  ").append(l).append('\n');
+                            tapReport = tr.toString();
+                        } catch (java.io.IOException | RuntimeException e) { tapReport = "\n[callback taps] failed: " + e + "\n"; }
+                    }
+                    Storage.writeAll(new java.io.File(dir, name + ".meta.txt"), meta + "\n" + tapReport + serviceReport(list, demoMode));
                     cycle = 0;
                 } catch (java.io.IOException | RuntimeException e) {
                     recorder.stop();
@@ -149,10 +163,13 @@ final class DataRunner {
         Runnable r = new Runnable() {
             @Override public void run() {
                 if (!recorder.isActive()) return;
+                if (tap != null) { tap.unregisterAll(); tap = null; }
+                long ev = events.events();
+                events.stop();
                 recorder.stop();
                 try {
-                    Storage.writeAll(metaFile, meta + "\nrows: " + recorder.rows() + "\nbytes: " + recorder.bytes()
-                            + (recorder.error().isEmpty() ? "" : "\nstopped: " + recorder.error()) + "\n" + serviceReport(services, demoMode));
+                    Storage.writeAll(metaFile, meta + "\nrows: " + recorder.rows() + "\nbytes: " + recorder.bytes() + "\ncallback events: " + ev
+                            + (recorder.error().isEmpty() ? "" : "\nstopped: " + recorder.error()) + "\n" + tapReport + serviceReport(services, demoMode));
                 } catch (java.io.IOException ignored) { }
                 // Copy to a USB stick if one is plugged in; otherwise just say where it is.
                 final String msg = Storage.usbDirs(context).isEmpty()
@@ -178,6 +195,10 @@ final class DataRunner {
             for (FactoryService s : list) {
                 sb.append("\n[service ").append(s.alias).append("] ").append(s.serviceName).append("  ").append(s.iface).append('\n');
                 for (FactoryService.Getter g : s.getters) sb.append("  ").append(g.key).append("  ").append(g.array ? "ARRAY " : "").append(g.status).append('\n');
+                if (!s.listenerInventory.isEmpty()) {
+                    sb.append("  -- callback interfaces accepted by add/register…Listener methods --\n");
+                    for (String l : s.listenerInventory) sb.append("  ").append(l).append('\n');
+                }
                 sb.append("  -- all methods (never called unless listed above) --\n");
                 for (String m : s.inventory) sb.append("  # ").append(m).append('\n');
             }

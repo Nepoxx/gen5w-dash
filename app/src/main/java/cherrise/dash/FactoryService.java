@@ -25,20 +25,31 @@ final class FactoryService {
         {"com.hkmc.micom.system", "system"},
     };
     private static final Pattern GETTER_NAME = Pattern.compile("^([a-z]+_)?(get|is)[A-Z0-9_].*");
-    private static final Set<String> BYTE_ARG_ALLOWED = new LinkedHashSet<>();
-    static { BYTE_ARG_ALLOWED.add("getCarSpeed"); }
+    /** Read-only looking EV/energy getters whose names do not start with get/is. */
+    private static final Set<String> EXTRA_NAMES = new LinkedHashSet<>(java.util.Arrays.asList(
+        "driveLineEleConsum", "electricConsum", "airConEleConsum", "heaterEleConsum",
+        "remainBatteryPercentage", "realTimeAbleDriveDistance"));
+    /** One-argument getters we are willing to call, and the argument values to try. */
+    private static final java.util.Map<String, Object[]> ARG_GETTERS = new java.util.LinkedHashMap<>();
+    static {
+        ARG_GETTERS.put("getCarSpeed", new Object[]{(byte) 0});
+        ARG_GETTERS.put("ableDriveDistance", new Object[]{(byte) 0});
+        ARG_GETTERS.put("getCurrentFuelEconomy", new Object[]{(byte) 0});
+        ARG_GETTERS.put("getHEVInfo", new Object[]{0, 1, 2, 3, 4, 5, 6, 7, 8, 9});
+    }
+    private static final Pattern LISTENER_METHOD = Pattern.compile("^(add\\w*Listener|register\\w*Listener|regStatusListener)$");
 
     static final class Getter {
         final String key, name;
         final Method method;
-        final boolean byteArg;
+        final Object arg;         // null, Byte 0, or Integer index for allowlisted getters that take one argument
         final boolean array;      // returns byte[]/short[]/int[]/long[]/float[]/double[]: read via readText()
         volatile String status = "not read";
         private boolean disabled;
         private long retryAt;
 
-        Getter(String key, String name, Method method, boolean byteArg) {
-            this.key = key; this.name = name; this.method = method; this.byteArg = byteArg;
+        Getter(String key, String name, Method method, Object arg) {
+            this.key = key; this.name = name; this.method = method; this.arg = arg;
             this.array = method.getReturnType().isArray();
         }
 
@@ -46,7 +57,7 @@ final class FactoryService {
         String readText(Object proxy, long now) {
             if (disabled || now < retryAt) return null;
             try {
-                Object r = method.invoke(proxy);
+                Object r = arg != null ? method.invoke(proxy, arg) : method.invoke(proxy);
                 if (r == null) { status = "null"; return null; }
                 StringBuilder sb = new StringBuilder();
                 int n = java.lang.reflect.Array.getLength(r);
@@ -71,7 +82,7 @@ final class FactoryService {
         double read(Object proxy, long now) {
             if (disabled || now < retryAt) return Double.NaN;
             try {
-                Object r = byteArg ? method.invoke(proxy, (byte) 0) : method.invoke(proxy);
+                Object r = arg != null ? method.invoke(proxy, arg) : method.invoke(proxy);
                 double v = r instanceof Number ? ((Number) r).doubleValue()
                         : r instanceof Boolean ? (((Boolean) r) ? 1 : 0) : Double.NaN;
                 status = Double.isNaN(v) || Double.isInfinite(v) ? "no value" : "ok";
@@ -98,10 +109,14 @@ final class FactoryService {
     final Object proxy;
     final IBinder binder;
     final List<Getter> getters;
+    final Class<?> api;
+    final List<String> listenerInventory;   // methods of the callback interfaces this service accepts
     final List<String> inventory;   // every public method of the interface (signature only; for reverse-engineering)
     volatile boolean explore;   // poll every getter (explorer), not just those a dashboard needs
 
-    private FactoryService(String alias, String serviceName, String iface, IBinder binder, Object proxy, List<Getter> getters, List<String> inventory) {
+    private FactoryService(String alias, String serviceName, String iface, IBinder binder, Object proxy, List<Getter> getters, List<String> inventory, Class<?> api, List<String> listenerInventory) {
+        this.api = api;
+        this.listenerInventory = listenerInventory;
         this.inventory = inventory;
         this.alias = alias; this.serviceName = serviceName; this.iface = iface;
         this.binder = binder; this.proxy = proxy; this.getters = getters;
@@ -158,16 +173,22 @@ final class FactoryService {
             Set<String> seen = new LinkedHashSet<>();
             for (Method m : api.getMethods()) {
                 String mn = m.getName();
-                if (!GETTER_NAME.matcher(mn).matches() || !seen.add(mn)) continue;
                 Class<?>[] p = m.getParameterTypes();
-                boolean byteArg = p.length == 1 && p[0] == byte.class && BYTE_ARG_ALLOWED.contains(mn);
-                if (p.length != 0 && !byteArg) continue;
                 Class<?> r = m.getReturnType();
                 boolean numeric = r.isPrimitive() ? r != void.class : (Number.class.isAssignableFrom(r) || r == Boolean.class);
                 boolean numArray = r.isArray() && r.getComponentType().isPrimitive() && r.getComponentType() != boolean.class
-                        && r.getComponentType() != char.class && p.length == 0;
+                        && r.getComponentType() != char.class;
                 if (!numeric && !numArray) continue;
-                getters.add(new Getter(alias + "." + mn, mn, m, byteArg));
+                if (p.length == 0 && (GETTER_NAME.matcher(mn).matches() || EXTRA_NAMES.contains(mn))) {
+                    if (seen.add(mn)) getters.add(new Getter(alias + "." + mn, mn, m, null));
+                } else if (p.length == 1 && ARG_GETTERS.containsKey(mn) && seen.add(mn)) {
+                    for (Object a : ARG_GETTERS.get(mn)) {
+                        boolean ok = (a instanceof Byte && p[0] == byte.class) || (a instanceof Integer && p[0] == int.class);
+                        if (!ok) continue;
+                        // byte-arg getters keep the plain key (getCarSpeed); indexed ones get [n]
+                        getters.add(new Getter(alias + "." + mn + (a instanceof Integer ? "[" + a + "]" : ""), mn, m, a));
+                    }
+                }
             }
             Collections.sort(getters, new Comparator<Getter>() {
                 @Override public int compare(Getter a, Getter b) { return a.name.compareToIgnoreCase(b.name); }
@@ -180,7 +201,21 @@ final class FactoryService {
                 inv.add(sb.append(')').toString());
             }
             Collections.sort(inv);
-            return new FactoryService(alias, name, desc, binder, proxy, getters, inv);
+            List<String> li = new ArrayList<>();
+            Set<String> seenIfaces = new LinkedHashSet<>();
+            for (Method m : api.getMethods()) {
+                Class<?>[] ps = m.getParameterTypes();
+                if (ps.length == 0 || !ps[0].isInterface() || !LISTENER_METHOD.matcher(m.getName()).matches()) continue;
+                if (!seenIfaces.add(ps[0].getName())) continue;
+                li.add(ps[0].getName());
+                for (Method lm : ps[0].getMethods()) {
+                    StringBuilder sb = new StringBuilder("    ").append(lm.getReturnType().getSimpleName()).append(' ').append(lm.getName()).append('(');
+                    Class<?>[] lp = lm.getParameterTypes();
+                    for (int i = 0; i < lp.length; i++) sb.append(i > 0 ? ", " : "").append(lp[i].getSimpleName());
+                    li.add(sb.append(')').toString());
+                }
+            }
+            return new FactoryService(alias, name, desc, binder, proxy, getters, inv, api, li);
         } catch (ReflectiveOperationException | LinkageError | android.os.RemoteException | RuntimeException e) {
             return null;
         }

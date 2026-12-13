@@ -23,6 +23,7 @@ public final class SignalEngine {
         final Expr expr;
         double accum;      // for integrate
         long lastT = -1;
+        final java.util.ArrayList<double[]> hist = new java.util.ArrayList<>();   // for derive: (t, value)
         Derived(Model.DerivedDef def) {
             this.def = def;
             this.expr = def.expr == null ? null : Expr.parse(def.expr);
@@ -113,6 +114,8 @@ public final class SignalEngine {
             double v;
             if (d.expr != null) {
                 v = d.expr.eval(r);
+            } else if (d.def.derive != null) {
+                v = derivative(d, r.get(d.def.derive), t);
             } else {
                 double in = r.get(d.def.integrate);
                 if (!Double.isNaN(in) && d.lastT >= 0 && t > d.lastT && t - d.lastT <= MAX_INTEGRATION_GAP_MS) {
@@ -132,6 +135,19 @@ public final class SignalEngine {
         return new ArrayList<>(names);
     }
 
+    /** Rate of change of a held signal over a sliding window, in units per hour times factor. NaN until half a window of history. */
+    private static double derivative(Derived d, double in, long t) {
+        long window = (long) (d.def.windowS * 1000);
+        if (Double.isNaN(in)) { d.hist.clear(); return Double.NaN; }
+        if (d.hist.isEmpty() || t - d.hist.get(d.hist.size() - 1)[0] >= 250) d.hist.add(new double[]{t, in});
+        // keep one sample at or before the window start
+        while (d.hist.size() > 1 && d.hist.get(1)[0] <= t - window) d.hist.remove(0);
+        double[] first = d.hist.get(0);
+        long span = t - (long) first[0];
+        if (span < window / 2) return Double.NaN;
+        return (in - first[1]) / (span / 3600000.0) * d.def.factor;
+    }
+
     /** Latest value of a signal, NaN if never seen. */
     public synchronized double latest(String name) {
         Double v = current.get(name);
@@ -141,6 +157,6 @@ public final class SignalEngine {
     public synchronized void clearHistory() {
         series.clear();
         current.clear();
-        for (Derived d : derived) { d.accum = 0; d.lastT = -1; }
+        for (Derived d : derived) { d.accum = 0; d.lastT = -1; d.hist.clear(); }
     }
 }

@@ -56,6 +56,12 @@ public final class DemoSource {
         engine.putDirect("speed", v * 3.6, t);
         engine.putDirect("motor_rpm", rpmEquiv, t);
         engine.putDirect("motor_torque", rpmEquiv < 50 ? 0 : kw * 9549 / rpmEquiv, t);
+        // what the head unit really offers: cluster battery packet (whole °C, 0.5 % SOC, energy in coarse steps) and HEV flags
+        double energyWh = Math.floor(soc / 100 * PACK_KWH * 1000 * 0.85 / 70) * 70;   // the real counter moves in ~70 Wh steps
+        engine.putDirect("energy_wh", energyWh, t);
+        engine.putDirect("batt_temp_min", Math.round(tBattery), t);
+        engine.putDirect("out_temp", 8, t);
+        engine.putDirect("climate_kw", 0.3 + 0.9 * Math.max(0, 1 - phase[0] / 60 % 1), t);
         engine.putDirect("hv_v", hvV, t);
         engine.putDirect("hv_a", hvA, t);
         engine.putDirect("hv_soc", soc, t);

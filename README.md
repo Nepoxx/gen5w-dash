@@ -32,6 +32,17 @@ gauges and bar gauges on a fit-to-screen grid, defined in plain JSON.
 - Read-only: only methods named `getXxx`/`isXxx` with no arguments (plus `getCarSpeed(byte 0)`) are ever called.
   Nothing is written to the car. Same approach as [NDash](https://github.com/MDVibeCode7/NDash).
 
+## What the head unit can and cannot tell you (Ioniq-class EV, found by recording on a real car)
+
+Available: speed, pedals, steering, gear, charging state and charger power, and — via the cluster battery packet
+(`cluster.*` sources, subscribed automatically when a dashboard uses them) — display SOC, **minimum cell temperature
+(whole °C)**, remaining battery energy (~2 Wh units), outside temperature and range. HEV flags
+(`com_hkmc_micom_hev.flag.<NAME>`, from `HEVManager$HEVFlag`) add climate power and energy sums.
+**Not available:** live motor power, pack voltage/current, per-cell temperatures/voltages, coolant temperatures — the
+car's BMS answers those only over OBD-II diagnostics. The *EV (head unit)* dashboard estimates battery power as the
+rate of change of the energy counter over 30 s (`"derive"`), which is coarse; a Bluetooth/WiFi ELM327 source would
+give real values. Method credit: documented by the HMG-API / EV Routing projects (Open-HMG, xwtk).
+
 ## Find your signals, then map them
 
 1. Install, open Cherrise, MENU → Signal explorer, drive around, tick *changing only*, filter by `temp`, `coolant`,

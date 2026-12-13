@@ -21,6 +21,7 @@ public final class CoreTest {
         series();
         expr();
         engine();
+        derive();
         model();
         demo();
         recorder();
@@ -103,6 +104,18 @@ public final class CoreTest {
         check(Double.isNaN(e.latest("kw")), "clearHistory");
     }
 
+    static void derive() throws Exception {
+        Model.Dashboard d = Model.parse("t", "{\"derived\":[{\"name\":\"kw\",\"derive\":\"e\",\"window_s\":20,\"factor\":-0.001}]}");
+        SignalEngine e = new SignalEngine();
+        List<Model.Dashboard> l = new ArrayList<>(); l.add(d);
+        e.configure(l);
+        // energy falls 10 Wh/s = 36 kWh/h = 36 kW of discharge
+        for (long t = 0; t <= 40000; t += 500) { e.putDirect("e", 50000 - t / 100.0, t); e.evaluateDerived(t); if (t == 5000) check(Double.isNaN(e.latest("kw")), "derive waits for half a window"); }
+        near(e.latest("kw"), 36, "derive: -dE/dt in kW");
+        try { Model.parse("x", "{\"derived\":[{\"name\":\"a\",\"derive\":\"e\",\"window_s\":0}]}"); check(false, "bad window rejected"); }
+        catch (org.json.JSONException ok) { check(true, "bad window rejected"); }
+    }
+
     static void model() throws Exception {
         for (String f : new String[]{"overview", "ev"}) {
             Model.Dashboard d = Model.parse(f, resource("dashboards/" + f + ".json"));
@@ -147,21 +160,18 @@ public final class CoreTest {
         l.add(Model.parse("ev", resource("dashboards/ev.json")));
         e.configure(l);
         DemoSource demo = new DemoSource();
-        double maxKw = -1e9, minKw = 1e9, maxSpeed = 0;
+        double maxKw = -1e9, maxSpeed = 0;
         for (long t = 0; t <= 300000; t += 125) {
             demo.step(e, t);
-            double kw = e.latest("motor_kw");
-            if (Double.isNaN(kw)) continue;
-            maxKw = Math.max(maxKw, kw); minKw = Math.min(minKw, kw);
-            maxSpeed = Math.max(maxSpeed, e.latest("speed"));
+            double kw = e.latest("batt_kw");
+            if (!Double.isNaN(kw)) maxKw = Math.max(maxKw, kw);
+            if (!Double.isNaN(e.latest("speed"))) maxSpeed = Math.max(maxSpeed, e.latest("speed"));
         }
-        check(maxKw > 60 && maxKw < 200, "demo peak power plausible: " + maxKw);
-        check(minKw < -5, "demo regenerates: " + minKw);
+        check(maxKw > 20 && maxKw < 200, "demo estimated battery power plausible: " + maxKw);
         check(maxSpeed > 100 && maxSpeed < 170, "demo speed plausible: " + maxSpeed);
         double soc = e.latest("hv_soc");
         check(soc < 82 && soc > 70, "soc drains plausibly: " + soc);
-        check(e.latest("energy_kwh") > 0.5 && e.latest("energy_kwh") < 5, "energy plausible: " + e.latest("energy_kwh"));
-        double tm = e.latest("coolant_motor");
-        check(tm > 38 && tm < 100, "motor coolant plausible: " + tm);
+        double tp = e.latest("batt_temp_min");
+        check(tp >= 25 && tp < 60 && tp == Math.rint(tp), "pack temp is whole degrees and plausible: " + tp);
     }
 }

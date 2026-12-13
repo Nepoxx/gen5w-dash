@@ -36,19 +36,29 @@ final class ListenerTap {
         String label;
     }
 
+    /** Receives the cluster's decoded battery packet (8 ints, see DATA-SOURCES: [1] min pack temp °C ...). */
+    interface BatterySink { void batteryInfo(long tMs, int[] v); }
+
     private final List<Reg> regs = new ArrayList<>();
     private final EventLog log;
+    private final BatterySink sink;
     final List<String> report = new ArrayList<>();
 
-    ListenerTap(EventLog log) { this.log = log; }
+    ListenerTap(EventLog log, BatterySink sink) { this.log = log; this.sink = sink; }
 
     void registerAll(List<FactoryService> services, ClassLoader loader) {
+        register(services, loader, SERVICES, null);
+    }
+
+    /** Registers only {@code method} on the services whose alias is in {@code aliases} (method null = all allowed ones). */
+    void register(List<FactoryService> services, ClassLoader loader, Set<String> aliases, String only) {
         for (FactoryService s : services) {
-            if (!SERVICES.contains(s.alias)) continue;
+            if (!aliases.contains(s.alias)) continue;
             for (Method m : s.api.getMethods()) {
                 String n = m.getName();
                 Class<?>[] p = m.getParameterTypes();
                 if (p.length == 0 || !p[0].isInterface() || n.contains("Test") || EXCLUDED.contains(n)) continue;
+                if (only != null && !n.equals(only)) continue;
                 if (!(n.startsWith("add") && n.endsWith("Listener")) && !(n.startsWith("register") && n.endsWith("Listener")) && !n.equals("regStatusListener")) continue;
                 boolean extrasOk = true;
                 for (int i = 1; i < p.length; i++) if (p[i] != String.class && p[i] != IBinder.class) extrasOk = false;
@@ -101,10 +111,24 @@ final class ListenerTap {
     }
 
     /** A Proxy of the listener interface whose asBinder() is a Binder that records every incoming transaction. */
-    private Object newListener(ClassLoader loader, Class<?> iface, final String source) {
+    private Object newListener(ClassLoader loader, final Class<?> iface, final String source) {
+        int bc = -1;
+        if (iface.getName().equals("com.hkmc.cluster.INavigationClusterListener")) {
+            try { bc = loader.loadClass(iface.getName() + "$Stub").getField("TRANSACTION_onHandleBatteryInfoResp").getInt(null); }
+            catch (ReflectiveOperationException | LinkageError ignored) { }
+        }
+        final int batteryCode = bc;
         final IBinder tap = new Binder() {
             @Override protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) {
                 if (code >= IBinder.FIRST_CALL_TRANSACTION && code <= 0xFFFFFF) {
+                    if (sink != null && code == batteryCode) {
+                        try {
+                            data.setDataPosition(0);
+                            data.enforceInterface(iface.getName());
+                            int[] v = data.createIntArray();
+                            if (v != null && v.length == 8) sink.batteryInfo(SystemClock.elapsedRealtime(), v);
+                        } catch (RuntimeException ignored) { }
+                    }
                     try { log.add(SystemClock.elapsedRealtime(), System.currentTimeMillis(), source, code, data.marshall()); }
                     catch (RuntimeException ignored) { }
                     return true;

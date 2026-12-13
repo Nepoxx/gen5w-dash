@@ -25,7 +25,8 @@ public final class Model {
 
     /** A signal computed from other signals. Either {@code expr}, or {@code integrate} (value integrated over hours). */
     public static final class DerivedDef {
-        public String name, expr, integrate, unit = "", label;
+        public String name, expr, integrate, derive, unit = "", label;
+        public double windowS = 30, factor = 1;
     }
 
     public static final class Threshold {
@@ -107,7 +108,11 @@ public final class Model {
             e.name = o.getString("name");
             e.expr = o.optString("expr", null);
             e.integrate = o.optString("integrate", null);
-            if (e.expr == null && e.integrate == null) throw new JSONException("derived '" + e.name + "' needs expr or integrate");
+            e.derive = o.optString("derive", null);
+            e.windowS = o.optDouble("window_s", 30);
+            e.factor = o.optDouble("factor", 1);
+            if (e.expr == null && e.integrate == null && e.derive == null) throw new JSONException("derived '" + e.name + "' needs expr, integrate or derive");
+            if (e.derive != null && (e.windowS < 1 || e.windowS > 600)) throw new JSONException("derived '" + e.name + "': window_s must be 1..600");
             if (e.expr != null) Expr.parse(e.expr); // validate now, not at runtime
             e.unit = o.optString("unit", "");
             e.label = o.optString("label", e.name);

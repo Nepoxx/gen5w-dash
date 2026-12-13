@@ -26,6 +26,13 @@ final class DataRunner {
     final Recorder recorder = new Recorder();
     final EventLog events = new EventLog();
     private ListenerTap tap;
+    private ListenerTap clusterTap;
+    private FactoryService clusterService;
+    private long lastBatteryRequest;
+    static final String[] CLUSTER_KEYS = {"cluster.batt_soc_raw", "cluster.batt_min_temp_c", "cluster.batt_energy_raw", "cluster.out_temp_raw",
+        "cluster.batt_cond_ind", "cluster.dte_base_km", "cluster.dte_add_km"};
+    /** int[8] indexes of the cluster battery packet that we publish; the rest (VCRM version) is not useful. */
+    private static final int[] CLUSTER_INDEX = {0, 1, 2, 4, 5, 6, 7};
     private String tapReport = "";
     volatile boolean demoMode;
     volatile String status = "";
@@ -49,6 +56,7 @@ final class DataRunner {
         if (--refs > 0) return;
         refs = 0;
         handler.removeCallbacks(loop);
+        handler.post(new Runnable() { @Override public void run() { closeClusterTap(); } });
         thread.quitSafely();
         thread = null;
         handler = null;
@@ -88,6 +96,7 @@ final class DataRunner {
         Set<String> wanted = engine.sourceKeys();
         int ok = 0, total = 0;
         for (String key : wanted) {
+            if (key.startsWith("cluster.")) { total++; if (engine.series("raw:" + key).size() > 0) ok++; continue; }
             FactoryService.Getter g = byKey.get(key);
             total++;
             if (g == null) continue;
@@ -97,6 +106,9 @@ final class DataRunner {
             if (!Double.isNaN(v)) { engine.onRaw(key, v, now); recorder.set(key, v); ok++; }
         }
         boolean rec = recorder.isActive();
+        boolean wantsCluster = rec;
+        for (String k : wanted) if (k.startsWith("cluster.")) wantsCluster = true;
+        if (wantsCluster) driveClusterTap(list, now);
         if (slow) {
             for (FactoryService s : list) {
                 if (!s.explore && !rec) continue;
@@ -134,13 +146,14 @@ final class DataRunner {
                             for (FactoryService.Getter g : s.getters) cols.add(g.key);
                         }
                     }
+                    if (!demoMode) for (String k : CLUSTER_KEYS) cols.add(k);
                     for (String n : engine.signalNames()) cols.add("sig:" + n);
                     recorder.start(dir, name, cols, now);
                     tapReport = "";
                     if (!demoMode && list != null) {
                         try {
                             events.start(new java.io.File(dir, name + ".events.csv"));
-                            tap = new ListenerTap(events);
+                            tap = new ListenerTap(events, sinkFor());
                             tap.registerAll(list, context.getClassLoader());
                             StringBuilder tr = new StringBuilder("\n[callback taps]\n");
                             for (String l : tap.report) tr.append("  ").append(l).append('\n');
@@ -208,6 +221,42 @@ final class DataRunner {
             }
         }
         return sb.toString();
+    }
+
+    private ListenerTap.BatterySink sinkFor() {
+        return new ListenerTap.BatterySink() {
+            @Override public void batteryInfo(long t, int[] v) {
+                for (int i = 0; i < CLUSTER_KEYS.length; i++) {
+                    int raw = v[CLUSTER_INDEX[i]];
+                    if (i == 2 && raw == 0xFFFF) continue;   // remaining energy: 0xFFFF means invalid
+                    engine.onRaw(CLUSTER_KEYS[i], raw, t);
+                    recorder.set(CLUSTER_KEYS[i], raw);
+                }
+            }
+        };
+    }
+
+    /** Subscribes to the cluster's battery packet and asks for it every 2 s (what the car's own nav does). */
+    private void driveClusterTap(List<FactoryService> list, long now) {
+        if (clusterTap == null) {
+            FactoryService cs = null;
+            for (FactoryService s : list) if (s.alias.equals("com_hkmc_micom_cluster")) cs = s;
+            if (cs == null) return;
+            clusterService = cs;
+            ListenerTap t = new ListenerTap(events, sinkFor());
+            t.register(list, context.getClassLoader(), java.util.Collections.singleton("com_hkmc_micom_cluster"), "addNavigationClusterListener");
+            clusterTap = t;
+            lastBatteryRequest = 0;
+        }
+        if (clusterTap.count() > 0 && now - lastBatteryRequest >= 2000) {
+            lastBatteryRequest = now;
+            try { clusterService.api.getMethod("requestBatteryInfoReq").invoke(clusterService.proxy); }
+            catch (ReflectiveOperationException | RuntimeException ignored) { }
+        }
+    }
+
+    private void closeClusterTap() {
+        if (clusterTap != null) { clusterTap.unregisterAll(); clusterTap = null; }
     }
 
     private static FactoryService ownerOf(List<FactoryService> list, String key) {

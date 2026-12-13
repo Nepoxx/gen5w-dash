@@ -191,6 +191,10 @@ final class DataRunner {
 
     static String serviceReport(List<FactoryService> list, boolean demo) {
         StringBuilder sb = new StringBuilder("\nsource: ").append(demo ? "DEMO (simulated)" : "head unit OEM services").append('\n');
+        if (!FactoryService.constantsReport.isEmpty()) {
+            sb.append("\n[OEM constants]\n");
+            for (String c : FactoryService.constantsReport) sb.append(c).append('\n');
+        }
         if (list != null) {
             for (FactoryService s : list) {
                 sb.append("\n[service ").append(s.alias).append("] ").append(s.serviceName).append("  ").append(s.iface).append('\n');

@@ -105,6 +105,9 @@ final class FactoryService {
         private double retry(long now, String why) { retryAt = now + 1000; status = why + " (retrying)"; return Double.NaN; }
     }
 
+    /** Constants of OEM helper classes (e.g. HEVFlag names → ids), filled by discover(); written to the recording metadata. */
+    static volatile List<String> constantsReport = new ArrayList<>();
+
     final String alias, serviceName, iface;
     final Object proxy;
     final IBinder binder;
@@ -145,9 +148,47 @@ final class FactoryService {
                 names.addAll(sorted);
             }
         } catch (ReflectiveOperationException | RuntimeException ignored) { }
+        constantsReport = dumpConstants(loader);
         for (String name : names) {
             FactoryService s = open(loader, check, name);
             if (s != null && !s.getters.isEmpty()) out.add(s);
+        }
+        return out;
+    }
+
+    /** Public static primitive/String constants of classes that name the OEM data ids, plus the TM_HSCANAdapter method list. */
+    private static List<String> dumpConstants(ClassLoader loader) {
+        List<String> out = new ArrayList<>();
+        List<Class<?>> classes = new ArrayList<>();
+        String[] names = {"com.hkmc.Service", "com.hkmc.hev.HEVManager", "com.hkmc.telematics.hscan.tm_interface.TM_HSCANAdapter"};
+        for (String n : names) {
+            try {
+                Class<?> c = Class.forName(n, false, loader);
+                classes.add(c);
+                for (Class<?> d : c.getDeclaredClasses()) classes.add(d);
+            } catch (ReflectiveOperationException | LinkageError e) {
+                out.add("# " + n + ": " + e.getClass().getSimpleName());
+            }
+        }
+        for (Class<?> c : classes) {
+            out.add("[" + c.getName() + "]");
+            java.lang.reflect.Field[] fields = c.getFields();
+            for (java.lang.reflect.Field f : fields) {
+                int mod = f.getModifiers();
+                if (!java.lang.reflect.Modifier.isStatic(mod) || !(f.getType().isPrimitive() || f.getType() == String.class)) continue;
+                try { out.add("  " + f.getName() + " = " + f.get(null)); } catch (ReflectiveOperationException | RuntimeException ignored) { }
+            }
+            if (c.getName().endsWith("TM_HSCANAdapter")) {
+                List<String> ms = new ArrayList<>();
+                for (Method m : c.getMethods()) {
+                    StringBuilder sb = new StringBuilder("  # ").append(m.getReturnType().getSimpleName()).append(' ').append(m.getName()).append('(');
+                    Class<?>[] ps = m.getParameterTypes();
+                    for (int i = 0; i < ps.length; i++) sb.append(i > 0 ? ", " : "").append(ps[i].getSimpleName());
+                    ms.add(sb.append(')').toString());
+                }
+                Collections.sort(ms);
+                out.addAll(ms);
+            }
         }
         return out;
     }
@@ -190,6 +231,21 @@ final class FactoryService {
                     }
                 }
             }
+            // HEV service: getHEVStatus(int flag) with flag ids named by HEVManager$HEVFlag (a keyed table of EV values)
+            try {
+                Method status = null;
+                for (Method m : api.getMethods()) {
+                    Class<?>[] p = m.getParameterTypes();
+                    if (m.getName().equals("getHEVStatus") && p.length == 1 && p[0] == int.class) status = m;
+                }
+                if (status != null) {
+                    Class<?> flags = Class.forName("com.hkmc.hev.HEVManager$HEVFlag", false, loader);
+                    for (java.lang.reflect.Field f : flags.getFields()) {
+                        if (!java.lang.reflect.Modifier.isStatic(f.getModifiers()) || f.getType() != int.class) continue;
+                        getters.add(new Getter(alias + ".flag." + f.getName(), "getHEVStatus(" + f.getName() + ")", status, f.getInt(null)));
+                    }
+                }
+            } catch (ReflectiveOperationException | LinkageError | RuntimeException ignored) { }
             Collections.sort(getters, new Comparator<Getter>() {
                 @Override public int compare(Getter a, Getter b) { return a.name.compareToIgnoreCase(b.name); }
             });

@@ -125,6 +125,13 @@ public final class SignalEngine {
         }
     }
 
+    /** Declared (mapped/derived) signal names plus any that have been fed directly; sorted. */
+    public synchronized java.util.List<String> signalNames() {
+        java.util.TreeSet<String> names = new java.util.TreeSet<>(units.keySet());
+        names.addAll(current.keySet());
+        return new ArrayList<>(names);
+    }
+
     /** Latest value of a signal, NaN if never seen. */
     public synchronized double latest(String name) {
         Double v = current.get(name);

@@ -23,6 +23,7 @@ final class DataRunner {
     private int refs;
     private int cycle;
 
+    final Recorder recorder = new Recorder();
     volatile boolean demoMode;
     volatile String status = "";
     private volatile List<FactoryService> services;
@@ -59,8 +60,10 @@ final class DataRunner {
         @Override public void run() {
             long started = SystemClock.elapsedRealtime();
             try {
+                boolean slow = cycle++ % EXPLORE_EVERY == 0;   // every 4th tick: full scan / recorder row
                 if (demoMode) { demo.step(engine, started); status = "DEMO DATA"; }
-                else poll(started);
+                else poll(started, slow);
+                if (slow && recorder.isActive()) recordRow(started);
             } catch (RuntimeException e) {
                 status = "ERROR " + e.getClass().getSimpleName();
             }
@@ -70,7 +73,7 @@ final class DataRunner {
         }
     };
 
-    private void poll(long now) {
+    private void poll(long now, boolean slow) {
         List<FactoryService> list = services;
         if (list == null) {
             list = FactoryService.discover(context);
@@ -87,20 +90,85 @@ final class DataRunner {
             if (g == null) continue;
             FactoryService owner = ownerOf(list, key);
             double v = g.read(owner.proxy, now);
-            if (!Double.isNaN(v)) { engine.onRaw(key, v, now); ok++; }
+            if (!Double.isNaN(v)) { engine.onRaw(key, v, now); recorder.set(key, v); ok++; }
         }
-        if (cycle++ % EXPLORE_EVERY == 0) {
+        boolean rec = recorder.isActive();
+        if (slow) {
             for (FactoryService s : list) {
-                if (!s.explore) continue;
+                if (!s.explore && !rec) continue;
                 for (FactoryService.Getter g : s.getters) {
                     if (wanted.contains(g.key)) continue;
                     double v = g.read(s.proxy, now);
-                    if (!Double.isNaN(v)) engine.onRaw(g.key, v, now);
+                    if (!Double.isNaN(v)) { engine.onRaw(g.key, v, now); recorder.set(g.key, v); }
                 }
             }
         }
         engine.evaluateDerived(now);
         status = "LIVE · " + ok + "/" + total + " signals";
+    }
+
+    /** Start recording every readable getter + every named signal. Runs on the data thread. */
+    void startRecording(final java.io.File dir, final String name, final String meta) {
+        final Handler h;
+        synchronized (this) { h = handler; }
+        if (h == null) return;
+        h.post(new Runnable() {
+            @Override public void run() {
+                if (recorder.isActive()) return;
+                long now = SystemClock.elapsedRealtime();
+                try {
+                    if (!demoMode && services == null) poll(now, false); // make sure services are discovered
+                    java.util.List<String> cols = new java.util.ArrayList<>();
+                    List<FactoryService> list = services;
+                    if (!demoMode && list != null) {
+                        for (FactoryService s : list) {
+                            s.explore = false;
+                            for (FactoryService.Getter g : s.getters) cols.add(g.key);
+                        }
+                    }
+                    for (String n : engine.signalNames()) cols.add("sig:" + n);
+                    recorder.start(dir, name, cols, now);
+                    Storage.writeAll(new java.io.File(dir, name + ".meta.txt"), meta + "\n" + serviceReport(list, demoMode));
+                    cycle = 0;
+                } catch (java.io.IOException | RuntimeException e) {
+                    recorder.stop();
+                    status = "RECORDING FAILED: " + e.getMessage();
+                }
+            }
+        });
+    }
+
+    void stopRecording(final java.io.File metaFile, final String meta) {
+        final Handler h;
+        synchronized (this) { h = handler; }
+        Runnable r = new Runnable() {
+            @Override public void run() {
+                if (!recorder.isActive()) return;
+                recorder.stop();
+                try {
+                    Storage.writeAll(metaFile, meta + "\nrows: " + recorder.rows() + "\nbytes: " + recorder.bytes()
+                            + (recorder.error().isEmpty() ? "" : "\nstopped: " + recorder.error()) + "\n" + serviceReport(services, demoMode));
+                } catch (java.io.IOException ignored) { }
+            }
+        };
+        if (h != null) h.post(r); else r.run();
+    }
+
+    private void recordRow(long now) {
+        for (String n : engine.signalNames()) recorder.set("sig:" + n, engine.latest(n));
+        recorder.row(now, System.currentTimeMillis());
+        if (!recorder.isActive()) status = "RECORDING STOPPED: " + recorder.error();
+    }
+
+    static String serviceReport(List<FactoryService> list, boolean demo) {
+        StringBuilder sb = new StringBuilder("\nsource: ").append(demo ? "DEMO (simulated)" : "head unit OEM services").append('\n');
+        if (list != null) {
+            for (FactoryService s : list) {
+                sb.append("\n[service ").append(s.alias).append("] ").append(s.serviceName).append("  ").append(s.iface).append('\n');
+                for (FactoryService.Getter g : s.getters) sb.append("  ").append(g.key).append("  ").append(g.status).append('\n');
+            }
+        }
+        return sb.toString();
     }
 
     private static FactoryService ownerOf(List<FactoryService> list, String key) {

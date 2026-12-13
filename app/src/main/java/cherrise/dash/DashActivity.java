@@ -152,9 +152,13 @@ public final class DashActivity extends Activity {
 
     private void showMenu() {
         final boolean demo = app.runner.demoMode;
+        final boolean rec = app.runner.recorder.isActive();
         final String[] items = {
             demo ? "Demo data: ON  (tap to use the car)" : "Demo data: OFF  (tap to simulate an EV)",
+            rec ? "Stop recording  (" + app.runner.recorder.rows() + " rows, " + app.runner.recorder.bytes() / 1024 + " KB)"
+                : "Record ALL signals to a CSV log",
             "Signal explorer…",
+            "Show / export recordings…",
             "Reload dashboards",
             "Import dashboards from USB",
             "Export dashboards to USB",
@@ -165,15 +169,25 @@ public final class DashActivity extends Activity {
             @Override public void onClick(DialogInterface d, int which) {
                 switch (which) {
                     case 0: app.setDemo(!demo); break;
-                    case 1: startActivity(new Intent(DashActivity.this, ExplorerActivity.class)); break;
-                    case 2: app.reloadDashboards(); rebuildTabs(); if (!app.loaded.errors.isEmpty()) showErrors(); break;
-                    case 3: message("Import", Storage.importFromUsb(DashActivity.this)); app.reloadDashboards(); rebuildTabs(); break;
-                    case 4: message("Export", Storage.exportToUsb(DashActivity.this)); break;
-                    case 5: message("Reset", Storage.resetUser(DashActivity.this)); app.reloadDashboards(); rebuildTabs(); break;
+                    case 1: if (rec) app.stopRecording(); else app.startRecording(); break;
+                    case 2: startActivity(new Intent(DashActivity.this, ExplorerActivity.class)); break;
+                    case 3: showLogs(); break;
+                    case 4: app.reloadDashboards(); rebuildTabs(); if (!app.loaded.errors.isEmpty()) showErrors(); break;
+                    case 5: message("Import", Storage.importFromUsb(DashActivity.this)); app.reloadDashboards(); rebuildTabs(); break;
+                    case 6: message("Export", Storage.exportToUsb(DashActivity.this)); break;
+                    case 7: message("Reset", Storage.resetUser(DashActivity.this)); app.reloadDashboards(); rebuildTabs(); break;
                     default: app.engine.clearHistory();
                 }
             }
         }).show();
+    }
+
+    private void showLogs() {
+        new AlertDialog.Builder(this, AlertDialog.THEME_HOLO_DARK).setTitle("Recordings")
+            .setMessage(Storage.describeLogs(this))
+            .setPositiveButton("Export to USB", new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface d, int w) { message("Export recordings", Storage.exportLogs(DashActivity.this)); }
+            }).setNegativeButton("Close", null).show();
     }
 
     private void showErrors() {
@@ -192,6 +206,8 @@ public final class DashActivity extends Activity {
             long now = paused ? pausedAt : SystemClock.elapsedRealtime();
             dashView.tick(now, RANGES[rangeIndex]);
             String s = app.runner.status;
+            Recorder rec = app.runner.recorder;
+            if (rec.isActive()) s = "● REC " + ((SystemClock.elapsedRealtime() - rec.startedAt()) / 1000) + "s " + rec.bytes() / 1024 + "KB · " + s;
             status.setText(paused ? "PAUSED · " + s : s);
             status.setTextColor(s.startsWith("LIVE") || s.startsWith("DEMO") ? Ui.OK : Ui.ACCENT);
             ui.postDelayed(this, 100);

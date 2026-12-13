@@ -18,6 +18,14 @@ gauges and bar gauges on a fit-to-screen grid, defined in plain JSON.
   (`tm_hscan_service`, `com.hkmc.micom.system`, and any other non-Android binder service whose interface class
   is loadable) with live raw values. Tick **changing only** while driving to find the getter behind a coolant
   temperature or power figure; tap a row for a live graph; **Save snapshot** writes the full list to USB.
+- **Record ALL signals** (MENU → Record, or the button in the explorer): polls *every* readable getter on *every*
+  OEM service twice a second, plus all mapped/derived dashboard signals (`sig:<name>`), into a wide CSV
+  (`t_ms,wall_ms,hscan.getX,…,sig:motor_kw,…`, blank = no value, flushed every row, 150 MB cap). A
+  `.meta.txt` next to it records head-unit firmware/build properties and every service, interface and getter
+  with its read status. Header shows `● REC` with time and size. MENU → Show / export recordings copies
+  them to `<usb>/cherrise/logs/`. Files live in the app's external files dir
+  (`/sdcard/Android/data/cherrise.dash/files/cherrise/logs/`, `adb pull`-able), or internal storage if that is
+  unavailable. Recording works in demo mode too (signals only).
 - **Demo data**: simulates an EV drive cycle so you can design dashboards at the desk.
 - Read-only: only methods named `getXxx`/`isXxx` with no arguments (plus `getCarSpeed(byte 0)`) are ever called.
   Nothing is written to the car. Same approach as [NDash](https://github.com/MDVibeCode7/NDash).
@@ -71,4 +79,4 @@ app/src/main/java/cherrise/dash/
 
 ## Ideas / not done yet
 
-CSV drive logging, in-app dashboard editing, N-mode listener signals (oil/coolant on N cars), swipe between tabs.
+In-app log viewer/replay, in-app dashboard editing, N-mode listener signals (oil/coolant on N cars), swipe between tabs.

@@ -32,4 +32,27 @@ public final class CherriseApp extends Application {
         engine.clearHistory();
         runner.rediscover();
     }
+
+    private String recordMeta, recordName;
+
+    void startRecording() {
+        if (runner.recorder.isActive()) return;
+        recordName = "cherrise-" + new java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(new java.util.Date());
+        StringBuilder m = new StringBuilder("cherrise ").append(BuildConfigInfo.version(this)).append(" recording ").append(recordName).append('\n');
+        m.append("started: ").append(new java.util.Date()).append('\n');
+        m.append("device: ").append(android.os.Build.MANUFACTURER).append(' ').append(android.os.Build.MODEL).append(" / ").append(android.os.Build.DEVICE).append('\n');
+        m.append("android: ").append(android.os.Build.VERSION.RELEASE).append(" (API ").append(android.os.Build.VERSION.SDK_INT).append(")\n");
+        m.append("fingerprint: ").append(android.os.Build.FINGERPRINT).append('\n');
+        for (String k : new String[]{"ro.build.display.id", "ro.product.model", "ro.product.name", "sys.product.partnumber", "ro.build.description"}) {
+            m.append(k).append(": ").append(BuildConfigInfo.prop(k)).append('\n');
+        }
+        m.append("columns: raw getters as <service>.<getter>; sig:<name> are mapped/derived dashboard signals (scaled)\n");
+        recordMeta = m.toString();
+        runner.startRecording(Storage.logDir(this), recordName, recordMeta);
+    }
+
+    void stopRecording() {
+        if (recordName == null) return;
+        runner.stopRecording(new java.io.File(Storage.logDir(this), recordName + ".meta.txt"), recordMeta);
+    }
 }

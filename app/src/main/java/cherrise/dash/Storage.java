@@ -183,6 +183,45 @@ final class Storage {
         }
     }
 
+    /** Recordings live in the app's external files dir (no permission, adb-pullable); falls back to internal storage. */
+    static File logDir(Context c) {
+        File ext = c.getExternalFilesDir(null);
+        File d = new File(ext != null ? new File(ext, USB_DIR) : c.getFilesDir(), "logs");
+        d.mkdirs();
+        return d;
+    }
+
+    static String describeLogs(Context c) {
+        File[] files = logDir(c).listFiles();
+        StringBuilder sb = new StringBuilder(logDir(c).getPath()).append("\n\n");
+        long total = 0;
+        if (files != null) {
+            Arrays.sort(files);
+            for (File f : files) { sb.append(f.getName()).append("  ").append(f.length() / 1024).append(" KB\n"); total += f.length(); }
+        }
+        return files == null || files.length == 0 ? sb + "(no recordings yet)" : sb.toString().trim() + "\n\nTotal " + total / 1024 + " KB";
+    }
+
+    /** Copies all recordings to the first writable USB stick. */
+    static String exportLogs(Context c) {
+        File[] files = logDir(c).listFiles();
+        if (files == null || files.length == 0) return "No recordings to export.";
+        for (File root : usbRoots()) {
+            File dest = new File(new File(root, USB_DIR), "logs");
+            dest.mkdirs();
+            if (!dest.isDirectory() || !dest.canWrite()) continue;
+            int n = 0;
+            String err = "";
+            for (File f : files) {
+                File to = new File(dest, f.getName());
+                if (to.exists() && to.length() == f.length()) continue;
+                try { writeAll(to, readAll(new FileInputStream(f))); n++; } catch (IOException e) { err += "\n✗ " + f.getName() + ": " + e.getMessage(); }
+            }
+            return n + " file(s) copied to " + dest.getPath() + err;
+        }
+        return "No writable USB drive found. Recordings stay in:\n" + logDir(c).getPath();
+    }
+
     static String resetUser(Context c) {
         int n = 0;
         File[] user = userDir(c).listFiles();

@@ -23,6 +23,7 @@ public final class CoreTest {
         engine();
         model();
         demo();
+        recorder();
         System.out.println(checks + " checks, " + failures + " failures");
         System.exit(failures == 0 ? 0 : 1);
     }
@@ -121,6 +122,23 @@ public final class CoreTest {
         check(Model.colorFor(th, 1, 0) == 0xFF00FF00, "threshold base");
         check(Model.colorFor(th, 5, 0) == 0xFFFF0000, "threshold step");
         check(d.panels.get(0).series.get(0).signal.equals("s"), "signal shorthand");
+    }
+
+    static void recorder() throws Exception {
+        java.io.File dir = java.nio.file.Files.createTempDirectory("rec").toFile();
+        Recorder r = new Recorder();
+        r.start(dir, "t", Arrays.asList("hscan.getA", "sig:speed", "we,ird"), 0);
+        check(r.isActive(), "recorder active");
+        r.set("hscan.getA", 5); r.set("sig:speed", 12.34567891); r.set("nope", 1);
+        r.row(100, 1000);
+        r.set("hscan.getA", -2);
+        r.row(200, 1100);
+        r.stop();
+        check(!r.isActive() && r.rows() == 2, "recorder rows");
+        String[] lines = new String(java.nio.file.Files.readAllBytes(new java.io.File(dir, "t.csv").toPath()), "UTF-8").split("\n");
+        check(lines[0].equals("t_ms,wall_ms,hscan.getA,sig:speed,\"we,ird\""), "csv header quoting: " + lines[0]);
+        check(lines[1].equals("100,1000,5,12.3457,"), "csv row 1: " + lines[1]);
+        check(lines[2].equals("200,1100,-2,,"), "stale values blank: " + lines[2]);
     }
 
     static void demo() throws Exception {

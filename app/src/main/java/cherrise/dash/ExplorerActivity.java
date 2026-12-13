@@ -45,7 +45,7 @@ public final class ExplorerActivity extends Activity {
     private EditText filter;
     private boolean changingOnly;
     private boolean running;
-    private TextView info;
+    private TextView info, recBtn;
     private final double[] stats = new double[4];
 
     @Override protected void onCreate(Bundle b) {
@@ -87,6 +87,10 @@ public final class ExplorerActivity extends Activity {
             @Override public void onCheckedChanged(CompoundButton v, boolean on) { changingOnly = on; refresh(); }
         });
         bar.addView(changing);
+        recBtn = button("● Record all", new View.OnClickListener() { @Override public void onClick(View v) {
+            if (app.runner.recorder.isActive()) app.stopRecording(); else app.startRecording();
+        } });
+        bar.addView(recBtn);
         bar.addView(button("Save snapshot", new View.OnClickListener() { @Override public void onClick(View v) { snapshot(); } }));
         root.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) Ui.dp(this, 44)));
 
@@ -236,6 +240,9 @@ public final class ExplorerActivity extends Activity {
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (!running) return;
+            Recorder r = app.runner.recorder;
+            recBtn.setText(r.isActive() ? "■ Stop (" + r.rows() + " rows)" : "● Record all");
+            recBtn.setTextColor(r.isActive() ? 0xFFF2495C : Ui.TEXT);
             refresh();
             ui.postDelayed(this, 500);
         }

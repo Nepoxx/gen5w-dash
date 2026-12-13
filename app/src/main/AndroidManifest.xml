@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="cherrise.dash" android:versionCode="1" android:versionName="0.1.0">
+    <uses-sdk android:minSdkVersion="19" android:targetSdkVersion="19" />
+    <!-- Only for exporting dashboards / signal snapshots to a USB stick. Reading the car needs no permission. -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+    <application android:name=".CherriseApp" android:label="Cherrise" android:allowBackup="false"
+        android:theme="@style/Dash">
+        <meta-data android:name="android.max_aspect" android:value="3.0" />
+        <uses-library android:name="com.hkmc.ext.hcan" android:required="false" />
+        <uses-library android:name="automotive" android:required="false" />
+        <activity android:name=".DashActivity" android:exported="true" android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".ExplorerActivity" android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|keyboardHidden" android:windowSoftInputMode="stateHidden|adjustResize" />
+    </application>
+</manifest>

@@ -1,0 +1,139 @@
+package cherrise.dash;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Holds every signal's history. Sources push raw readings by source key; the engine maps them to named
+ * signals (scale/offset), then evaluates derived signals. Thread-safe.
+ */
+public final class SignalEngine {
+    public static final int CAPACITY = 12000;
+    public static final int RAW_CAPACITY = 1200;
+    /** Gaps longer than this (app backgrounded, source lost) are not integrated across. */
+    public static final long MAX_INTEGRATION_GAP_MS = 5000;
+
+    private static final class Derived {
+        final Model.DerivedDef def;
+        final Expr expr;
+        double accum;      // for integrate
+        long lastT = -1;
+        Derived(Model.DerivedDef def) {
+            this.def = def;
+            this.expr = def.expr == null ? null : Expr.parse(def.expr);
+        }
+    }
+
+    private final Map<String, Series> series = new LinkedHashMap<>();
+    private final Map<String, String> units = new HashMap<>();
+    private final Map<String, String> labels = new HashMap<>();
+    private final Map<String, List<Model.SignalDef>> bySource = new HashMap<>();
+    private final List<Derived> derived = new ArrayList<>();
+    private final Map<String, Double> current = new HashMap<>();
+
+    /** Replaces mappings and derived definitions (history for kept names is preserved). */
+    public synchronized void configure(List<Model.Dashboard> dashboards) {
+        bySource.clear();
+        derived.clear();
+        for (Model.Dashboard d : dashboards) {
+            for (Model.SignalDef s : d.signals.values()) {
+                List<Model.SignalDef> l = bySource.get(s.source);
+                if (l == null) bySource.put(s.source, l = new ArrayList<>());
+                boolean dup = false;
+                for (Model.SignalDef o : l) if (o.name.equals(s.name)) dup = true;
+                if (!dup) l.add(s);
+                units.put(s.name, s.unit);
+                labels.put(s.name, s.label);
+            }
+            for (Model.DerivedDef e : d.derived) {
+                boolean dup = false;
+                for (Derived o : derived) if (o.def.name.equals(e.name)) dup = true;
+                if (dup) continue;
+                derived.add(new Derived(e));
+                units.put(e.name, e.unit);
+                labels.put(e.name, e.label);
+            }
+        }
+    }
+
+    /** Raw source keys that need polling to feed the configured signals. */
+    public synchronized Set<String> sourceKeys() {
+        return new LinkedHashSet<>(bySource.keySet());
+    }
+
+    public synchronized Series series(String name) {
+        Series s = series.get(name);
+        if (s == null) series.put(name, s = new Series(name.startsWith("raw:") ? RAW_CAPACITY : CAPACITY));
+        return s;
+    }
+
+    public synchronized String unit(String name) {
+        String u = units.get(name);
+        return u == null ? "" : u;
+    }
+
+    public synchronized String label(String name) {
+        String l = labels.get(name);
+        return l == null ? name : l;
+    }
+
+    /** A raw reading from a source key at time {@code t} (ms, monotonic). */
+    public void onRaw(String key, double value, long t) {
+        List<Model.SignalDef> targets;
+        synchronized (this) { targets = bySource.get(key); }
+        series("raw:" + key).add(t, value);
+        if (targets == null) return;
+        for (Model.SignalDef s : targets) putDirect(s.name, value * s.scale + s.offset, t);
+    }
+
+    /** Sets a named signal directly (demo source, or sources that already produce final units). */
+    public void putDirect(String name, double value, long t) {
+        series(name).add(t, value);
+        synchronized (this) { current.put(name, value); }
+    }
+
+    /** Call after a batch of readings: evaluates derived signals at time {@code t}. */
+    public void evaluateDerived(long t) {
+        List<Derived> list;
+        synchronized (this) { list = new ArrayList<>(derived); }
+        Expr.Resolver r = new Expr.Resolver() {
+            @Override public double get(String name) {
+                synchronized (SignalEngine.this) {
+                    Double v = current.get(name);
+                    return v == null ? Double.NaN : v;
+                }
+            }
+        };
+        for (Derived d : list) {
+            double v;
+            if (d.expr != null) {
+                v = d.expr.eval(r);
+            } else {
+                double in = r.get(d.def.integrate);
+                if (!Double.isNaN(in) && d.lastT >= 0 && t > d.lastT && t - d.lastT <= MAX_INTEGRATION_GAP_MS) {
+                    d.accum += in * (t - d.lastT) / 3600000.0;
+                }
+                d.lastT = Double.isNaN(in) ? -1 : t;
+                v = d.accum;
+            }
+            if (!Double.isNaN(v) && !Double.isInfinite(v)) putDirect(d.def.name, v, t);
+        }
+    }
+
+    /** Latest value of a signal, NaN if never seen. */
+    public synchronized double latest(String name) {
+        Double v = current.get(name);
+        return v == null ? Double.NaN : v;
+    }
+
+    public synchronized void clearHistory() {
+        series.clear();
+        current.clear();
+        for (Derived d : derived) { d.accum = 0; d.lastT = -1; }
+    }
+}

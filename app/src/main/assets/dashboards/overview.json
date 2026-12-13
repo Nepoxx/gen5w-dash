@@ -1,0 +1,25 @@
+{
+  "order": 1,
+  "title": "Overview",
+  "signals": {
+    "speed":   {"source": "hscan.getCarSpeed",        "unit": "km/h", "label": "Speed"},
+    "pedal":   {"source": "hscan.getAccelPdlVal",     "unit": "",     "label": "Accelerator"},
+    "brake":   {"source": "hscan.getCylPrsrVal",      "unit": "",     "label": "Brake"},
+    "steering":{"source": "hscan.navi_getSasAngleVal","unit": "°",    "label": "Steering"},
+    "soc12v":  {"source": "hscan.getBatSoc",          "unit": "",     "label": "12V charge"}
+  },
+  "panels": [
+    {"type": "stat", "title": "Speed", "pos": [0, 0, 6, 6], "signal": "speed", "decimals": 0, "spark": true,
+     "thresholds": [{"color": "#73BF69"}, {"value": 100, "color": "#FF9830"}, {"value": 130, "color": "#F2495C"}]},
+    {"type": "timeseries", "title": "Speed", "pos": [6, 0, 18, 6], "min": 0,
+     "series": [{"signal": "speed", "color": "#5794F2", "fill": true}]},
+    {"type": "timeseries", "title": "Pedals (raw)", "pos": [0, 6, 12, 9], "min": 0,
+     "series": [{"signal": "pedal", "color": "#73BF69"}, {"signal": "brake", "color": "#F2495C"}]},
+    {"type": "timeseries", "title": "Steering angle", "pos": [12, 6, 12, 9],
+     "series": [{"signal": "steering", "color": "#B877D9"}]},
+    {"type": "stat", "title": "12V charge (raw)", "pos": [0, 15, 6, 3], "signal": "soc12v", "decimals": 0},
+    {"type": "stat", "title": "Accelerator (raw)", "pos": [6, 15, 6, 3], "signal": "pedal", "decimals": 0},
+    {"type": "stat", "title": "Brake (raw)", "pos": [12, 15, 6, 3], "signal": "brake", "decimals": 0},
+    {"type": "stat", "title": "Steering", "pos": [18, 15, 6, 3], "signal": "steering", "decimals": 0}
+  ]
+}

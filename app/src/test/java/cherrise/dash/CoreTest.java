@@ -1,0 +1,149 @@
+package cherrise.dash;
+
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+/** Dependency-free tests (no JUnit): run with scripts/test.sh. */
+public final class CoreTest {
+    static int failures = 0, checks = 0;
+
+    static void check(boolean ok, String what) {
+        checks++;
+        if (!ok) { failures++; System.out.println("FAIL: " + what); }
+    }
+
+    static void near(double a, double b, String what) { check(Math.abs(a - b) < 1e-6, what + " (" + a + " vs " + b + ")"); }
+
+    public static void main(String[] args) throws Exception {
+        series();
+        expr();
+        engine();
+        model();
+        demo();
+        System.out.println(checks + " checks, " + failures + " failures");
+        System.exit(failures == 0 ? 0 : 1);
+    }
+
+    static void series() {
+        Series s = new Series(5);
+        for (int i = 0; i < 8; i++) s.add(i * 100L, i);
+        check(s.size() == 5, "ring keeps capacity");
+        near(s.last(), 7, "last");
+        double[] st = new double[4];
+        check(s.stats(0, 10000, st), "stats has data");
+        near(st[0], 3, "min after wrap"); near(st[1], 7, "max"); near(st[2], 5, "mean");
+        s.add(0, 99); // older than last: ignored
+        near(s.last(), 7, "non-monotonic sample ignored");
+        s.add(900, Double.NaN);
+        near(s.last(), 7, "NaN ignored");
+        near(s.valueAt(450), 4, "valueAt");
+        check(Double.isNaN(s.valueAt(10)), "valueAt before first sample is NaN");
+
+        Series big = new Series(20000);
+        for (int i = 0; i < 10000; i++) big.add(i, i == 5000 ? 1000 : Math.sin(i / 50.0));
+        long[] t = new long[200]; float[] v = new float[200];
+        int n = big.decimate(0, 10000, t, v);
+        check(n > 0 && n <= 200, "decimate bounded: " + n);
+        float max = 0; for (int i = 0; i < n; i++) max = Math.max(max, v[i]);
+        near(max, 1000, "decimation keeps spikes");
+        boolean sorted = true; for (int i = 1; i < n; i++) if (t[i] < t[i - 1]) sorted = false;
+        check(sorted, "decimated points are time-ordered");
+        check(big.decimate(20000, 30000, t, v) == 0, "empty window");
+    }
+
+    static void expr() {
+        Expr.Resolver r = new Expr.Resolver() {
+            @Override public double get(String n) { return n.equals("a") ? 3 : n.equals("hv.v") ? 600 : Double.NaN; }
+        };
+        near(Expr.parse("1 + 2 * 3").eval(r), 7, "precedence");
+        near(Expr.parse("(1 + 2) * 3").eval(r), 9, "parens");
+        near(Expr.parse("-a ^ 2").eval(r), -9, "unary minus vs power");
+        near(Expr.parse("2 ^ 3 ^ 2").eval(r), 512, "power right-assoc");
+        near(Expr.parse("hv.v * 2 / 1000").eval(r), 1.2, "dotted identifiers");
+        near(Expr.parse("clamp(a * 5, 0, 10)").eval(r), 10, "clamp");
+        near(Expr.parse("max(abs(-4), a)").eval(r), 4, "functions");
+        near(Expr.parse("1.5e2").eval(r), 150, "exponent literal");
+        check(Double.isNaN(Expr.parse("a / 0").eval(r)), "division by zero is NaN");
+        check(Double.isNaN(Expr.parse("missing + 1").eval(r)), "missing signal propagates NaN");
+        check(Expr.parse("a * b + max(c, a)").names().equals(new java.util.LinkedHashSet<>(Arrays.asList("a", "b", "c"))), "names()");
+        for (String bad : new String[]{"1 +", "(1", "foo(1)", "1 2", "max(1)", "$x"}) {
+            try { Expr.parse(bad); check(false, "should reject: " + bad); } catch (IllegalArgumentException ok) { check(true, "rejects " + bad); }
+        }
+    }
+
+    static String resource(String path) throws Exception {
+        InputStream in = new java.io.FileInputStream("app/src/main/assets/" + path);
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        byte[] b = new byte[4096]; int n;
+        while ((n = in.read(b)) > 0) out.write(b, 0, n);
+        in.close();
+        return new String(out.toByteArray(), StandardCharsets.UTF_8);
+    }
+
+    static void engine() throws Exception {
+        Model.Dashboard d = Model.parse("t", "{\"signals\":{\"speed\":{\"source\":\"x.spd\",\"scale\":0.5,\"offset\":1}},"
+            + "\"derived\":[{\"name\":\"kw\",\"expr\":\"v*a/1000\"},{\"name\":\"kwh\",\"integrate\":\"kw\"}],\"panels\":[]}");
+        SignalEngine e = new SignalEngine();
+        List<Model.Dashboard> l = new ArrayList<>(); l.add(d);
+        e.configure(l);
+        check(e.sourceKeys().contains("x.spd"), "sourceKeys");
+        e.onRaw("x.spd", 100, 0);
+        near(e.latest("speed"), 51, "scale+offset");
+        // 600 V * 100 A = 60 kW for one hour => 60 kWh
+        e.putDirect("v", 600, 0); e.putDirect("a", 100, 0); e.evaluateDerived(0);
+        near(e.latest("kw"), 60, "derived expr");
+        for (long t = 1000; t <= 3600000; t += 1000) { e.putDirect("v", 600, t); e.putDirect("a", 100, t); e.evaluateDerived(t); }
+        e.putDirect("v", 600, 4000000); e.putDirect("a", 100, 4000000); e.evaluateDerived(4000000); // long gap: not integrated
+        near(e.latest("kwh"), 60, "integral over an hour");
+        e.clearHistory();
+        check(Double.isNaN(e.latest("kw")), "clearHistory");
+    }
+
+    static void model() throws Exception {
+        for (String f : new String[]{"overview", "ev"}) {
+            Model.Dashboard d = Model.parse(f, resource("dashboards/" + f + ".json"));
+            check(d.panels.size() > 3, f + " has panels");
+            check(d.rows() >= 15, f + " rows");
+            for (Model.PanelDef p : d.panels) check(!p.series.isEmpty(), f + "/" + p.title + " has series");
+        }
+        check(Model.parseColor("#73BF69", 0) == 0xFF73BF69, "color #rrggbb");
+        check(Model.parseColor("80112233", 0) == 0x80112233, "color aarrggbb");
+        check(Model.parseColor("nope", 7) == 7, "bad color falls back");
+        try { Model.parse("x", "{\"panels\":[{\"pos\":[20,0,10,3]}]}"); check(false, "pos overflow rejected"); }
+        catch (org.json.JSONException ok) { check(true, "pos overflow rejected"); }
+        try { Model.parse("x", "{\"derived\":[{\"name\":\"a\",\"expr\":\"1+\"}]}"); check(false, "bad expr rejected"); }
+        catch (IllegalArgumentException ok) { check(true, "bad expr rejected"); }
+        Model.Dashboard d = Model.parse("x", "{\"panels\":[{\"signal\":\"s\",\"thresholds\":[{\"color\":\"#00ff00\"},{\"value\":5,\"color\":\"#ff0000\"}]}]}");
+        List<Model.Threshold> th = d.panels.get(0).thresholds;
+        check(Model.colorFor(th, 1, 0) == 0xFF00FF00, "threshold base");
+        check(Model.colorFor(th, 5, 0) == 0xFFFF0000, "threshold step");
+        check(d.panels.get(0).series.get(0).signal.equals("s"), "signal shorthand");
+    }
+
+    static void demo() throws Exception {
+        SignalEngine e = new SignalEngine();
+        List<Model.Dashboard> l = new ArrayList<>();
+        l.add(Model.parse("ev", resource("dashboards/ev.json")));
+        e.configure(l);
+        DemoSource demo = new DemoSource();
+        double maxKw = -1e9, minKw = 1e9, maxSpeed = 0;
+        for (long t = 0; t <= 300000; t += 125) {
+            demo.step(e, t);
+            double kw = e.latest("motor_kw");
+            if (Double.isNaN(kw)) continue;
+            maxKw = Math.max(maxKw, kw); minKw = Math.min(minKw, kw);
+            maxSpeed = Math.max(maxSpeed, e.latest("speed"));
+        }
+        check(maxKw > 60 && maxKw < 200, "demo peak power plausible: " + maxKw);
+        check(minKw < -5, "demo regenerates: " + minKw);
+        check(maxSpeed > 100 && maxSpeed < 170, "demo speed plausible: " + maxSpeed);
+        double soc = e.latest("hv_soc");
+        check(soc < 82 && soc > 70, "soc drains plausibly: " + soc);
+        check(e.latest("energy_kwh") > 0.5 && e.latest("energy_kwh") < 5, "energy plausible: " + e.latest("energy_kwh"));
+        double tm = e.latest("coolant_motor");
+        check(tm > 38 && tm < 100, "motor coolant plausible: " + tm);
+    }
+}

@@ -1,0 +1,74 @@
+# Cherrise
+
+A Grafana-style "nerd stats" dashboard for a Hyundai/Kia **Gen5W** head unit, shipped as a
+[NEMESIS](https://github.com/xwtk/hmg_nemesis/wiki/Packages) package. Live time-series graphs, stat tiles,
+gauges and bar gauges on a fit-to-screen grid, defined in plain JSON.
+
+> **Status: 0.1, untested on a real car.** Rendering, the engine and the install package are tested in a KitKat
+> emulator with simulated data. Which signals your car exposes is unknown until you run the Signal explorer on it.
+
+## What is in it
+
+- **Panels**: `timeseries` (auto-scaling axis, fill, legend with live values, drag for a crosshair tooltip),
+  `stat` (big number + sparkline, threshold colours), `gauge` (270° arc), `bar` (horizontal bars, e.g. temperatures).
+- Tap a panel to focus it full screen; time range 30s/1m/5m/15m; pause to inspect.
+- **Derived signals**: `"expr": "hv_v * hv_a / 1000"` (motor kW from pack volts × amps), and
+  `"integrate": "motor_kw"` (kWh used). Expressions support `+ - * / ^`, `abs min max sqrt pow clamp`.
+- **Signal explorer** (MENU → Signal explorer): lists every numeric getter on the head unit's OEM services
+  (`tm_hscan_service`, `com.hkmc.micom.system`, and any other non-Android binder service whose interface class
+  is loadable) with live raw values. Tick **changing only** while driving to find the getter behind a coolant
+  temperature or power figure; tap a row for a live graph; **Save snapshot** writes the full list to USB.
+- **Demo data**: simulates an EV drive cycle so you can design dashboards at the desk.
+- Read-only: only methods named `getXxx`/`isXxx` with no arguments (plus `getCarSpeed(byte 0)`) are ever called.
+  Nothing is written to the car. Same approach as [NDash](https://github.com/MDVibeCode7/NDash).
+
+## Find your signals, then map them
+
+1. Install, open Cherrise, MENU → Signal explorer, drive around, tick *changing only*, filter by `temp`, `coolant`,
+   `kw`, `batt`, … Note the keys, e.g. `hscan.getBatSoc`.
+2. MENU → Export dashboards to USB. Edit `cherrise/dashboards/ev.json` on a PC and add mappings:
+   ```json
+   "signals": {
+     "hv_v":  {"source": "hscan.getSomeVoltage", "unit": "V",  "scale": 0.1},
+     "hv_a":  {"source": "hscan.getSomeCurrent", "unit": "A",  "scale": 0.1, "offset": -1000},
+     "coolant_motor": {"source": "hscan.getSomeTemp", "unit": "°C", "offset": -40}
+   }
+   ```
+   value = raw × scale + offset.
+3. Put it back on the stick, MENU → Import dashboards from USB. Bad files are reported with the reason and skipped.
+
+Dashboard schema (see `app/src/main/assets/dashboards/*.json`): `title`, `order`, `signals`, `derived`, `panels`
+with `pos: [x, y, w, h]` on a 24-column grid, `type`, `signal` or `series[]`, `min`/`max`, `unit`, `decimals`,
+`spark`, `thresholds: [{"value": n, "color": "#rrggbb"}]` (first one is the base colour).
+
+The built-in **Overview** dashboard uses the getters NDash is known to read on Gen5W (speed, accelerator,
+brake pressure, steering angle, 12V charge). **EV Power** is a template: it works in demo mode and needs your
+mappings on the car.
+
+## Build
+
+Needs JDK 17, Android SDK platform 19 and build-tools (see `scripts/env.sh`); no Gradle.
+
+```sh
+./scripts/test.sh      # pure-JVM tests of the core
+./scripts/build.sh     # build/cherrise-<version>.apk (debug-signed, key in ~/.config/cherrise)
+./scripts/package.py   # NEMESIS package zip + USB stick folder
+```
+
+Install: copy the contents of `build/cherrise.dash-<v>-nemesis-usb/` to a USB stick root and plug it into a
+head unit that already runs NEMESIS (it asks to confirm). The APK declares `WRITE_EXTERNAL_STORAGE` only for the
+USB import/export.
+
+## Layout
+
+```
+app/src/main/java/cherrise/dash/
+  Series, Expr, Model, SignalEngine, DemoSource   pure Java core (unit-tested)
+  FactoryService, DataRunner                      reflection onto OEM services, polling loop
+  PanelView + TimeSeries/Stat/Gauge/BarPanel      rendering
+  DashActivity, ExplorerActivity, Storage         screens, USB import/export
+```
+
+## Ideas / not done yet
+
+CSV drive logging, in-app dashboard editing, N-mode listener signals (oil/coolant on N cars), swipe between tabs.

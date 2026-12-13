@@ -32,12 +32,39 @@ final class FactoryService {
         final String key, name;
         final Method method;
         final boolean byteArg;
+        final boolean array;      // returns byte[]/short[]/int[]/long[]/float[]/double[]: read via readText()
         volatile String status = "not read";
         private boolean disabled;
         private long retryAt;
 
         Getter(String key, String name, Method method, boolean byteArg) {
             this.key = key; this.name = name; this.method = method; this.byteArg = byteArg;
+            this.array = method.getReturnType().isArray();
+        }
+
+        /** For array getters: elements as hex (byte[]) or space-separated numbers; null when unavailable. */
+        String readText(Object proxy, long now) {
+            if (disabled || now < retryAt) return null;
+            try {
+                Object r = method.invoke(proxy);
+                if (r == null) { status = "null"; return null; }
+                StringBuilder sb = new StringBuilder();
+                int n = java.lang.reflect.Array.getLength(r);
+                boolean bytes = r instanceof byte[];
+                for (int i = 0; i < n; i++) {
+                    Object e = java.lang.reflect.Array.get(r, i);
+                    if (bytes) sb.append(String.format("%02x", ((Byte) e) & 0xff));
+                    else { if (i > 0) sb.append(' '); sb.append(e); }
+                }
+                status = "ok (" + n + (bytes ? " bytes)" : " values)");
+                return sb.toString();
+            } catch (java.lang.reflect.InvocationTargetException e) {
+                Throwable c = e.getCause();
+                if (c instanceof SecurityException) { disabled = true; status = "access denied"; return null; }
+                retryAt = now + 1000; status = (c == null ? "error" : c.getClass().getSimpleName()) + " (retrying)"; return null;
+            } catch (IllegalAccessException | RuntimeException | LinkageError e) {
+                disabled = true; status = "error " + e.getClass().getSimpleName(); return null;
+            }
         }
 
         /** Returns NaN when there is no value (see {@link #status}). */
@@ -71,9 +98,11 @@ final class FactoryService {
     final Object proxy;
     final IBinder binder;
     final List<Getter> getters;
+    final List<String> inventory;   // every public method of the interface (signature only; for reverse-engineering)
     volatile boolean explore;   // poll every getter (explorer), not just those a dashboard needs
 
-    private FactoryService(String alias, String serviceName, String iface, IBinder binder, Object proxy, List<Getter> getters) {
+    private FactoryService(String alias, String serviceName, String iface, IBinder binder, Object proxy, List<Getter> getters, List<String> inventory) {
+        this.inventory = inventory;
         this.alias = alias; this.serviceName = serviceName; this.iface = iface;
         this.binder = binder; this.proxy = proxy; this.getters = getters;
     }
@@ -135,13 +164,23 @@ final class FactoryService {
                 if (p.length != 0 && !byteArg) continue;
                 Class<?> r = m.getReturnType();
                 boolean numeric = r.isPrimitive() ? r != void.class : (Number.class.isAssignableFrom(r) || r == Boolean.class);
-                if (!numeric) continue;
+                boolean numArray = r.isArray() && r.getComponentType().isPrimitive() && r.getComponentType() != boolean.class
+                        && r.getComponentType() != char.class && p.length == 0;
+                if (!numeric && !numArray) continue;
                 getters.add(new Getter(alias + "." + mn, mn, m, byteArg));
             }
             Collections.sort(getters, new Comparator<Getter>() {
                 @Override public int compare(Getter a, Getter b) { return a.name.compareToIgnoreCase(b.name); }
             });
-            return new FactoryService(alias, name, desc, binder, proxy, getters);
+            List<String> inv = new ArrayList<>();
+            for (Method m : api.getMethods()) {
+                StringBuilder sb = new StringBuilder(m.getReturnType().getSimpleName()).append(' ').append(m.getName()).append('(');
+                Class<?>[] ps = m.getParameterTypes();
+                for (int i = 0; i < ps.length; i++) sb.append(i > 0 ? ", " : "").append(ps[i].getName());
+                inv.add(sb.append(')').toString());
+            }
+            Collections.sort(inv);
+            return new FactoryService(alias, name, desc, binder, proxy, getters, inv);
         } catch (ReflectiveOperationException | LinkageError | android.os.RemoteException | RuntimeException e) {
             return null;
         }

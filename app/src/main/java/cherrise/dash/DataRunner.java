@@ -89,6 +89,7 @@ final class DataRunner {
             total++;
             if (g == null) continue;
             FactoryService owner = ownerOf(list, key);
+            if (g.array) continue;
             double v = g.read(owner.proxy, now);
             if (!Double.isNaN(v)) { engine.onRaw(key, v, now); recorder.set(key, v); ok++; }
         }
@@ -98,6 +99,10 @@ final class DataRunner {
                 if (!s.explore && !rec) continue;
                 for (FactoryService.Getter g : s.getters) {
                     if (wanted.contains(g.key)) continue;
+                    if (g.array) {
+                        if (rec) { String t = g.readText(s.proxy, now); if (t != null) recorder.setText(g.key, t); }
+                        continue;
+                    }
                     double v = g.read(s.proxy, now);
                     if (!Double.isNaN(v)) { engine.onRaw(g.key, v, now); recorder.set(g.key, v); }
                 }
@@ -172,7 +177,9 @@ final class DataRunner {
         if (list != null) {
             for (FactoryService s : list) {
                 sb.append("\n[service ").append(s.alias).append("] ").append(s.serviceName).append("  ").append(s.iface).append('\n');
-                for (FactoryService.Getter g : s.getters) sb.append("  ").append(g.key).append("  ").append(g.status).append('\n');
+                for (FactoryService.Getter g : s.getters) sb.append("  ").append(g.key).append("  ").append(g.array ? "ARRAY " : "").append(g.status).append('\n');
+                sb.append("  -- all methods (never called unless listed above) --\n");
+                for (String m : s.inventory) sb.append("  # ").append(m).append('\n');
             }
         }
         return sb.toString();

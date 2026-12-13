@@ -34,6 +34,7 @@ public final class CherriseApp extends Application {
     }
 
     private String recordMeta, recordName;
+    private boolean holdingRunner;
 
     void startRecording() {
         if (runner.recorder.isActive()) return;
@@ -48,11 +49,13 @@ public final class CherriseApp extends Application {
         }
         m.append("columns: raw getters as <service>.<getter>; sig:<name> are mapped/derived dashboard signals (scaled)\n");
         recordMeta = m.toString();
+        if (!holdingRunner) { runner.acquire(); holdingRunner = true; }   // keep sampling when another app is in front
         runner.startRecording(Storage.logDir(this), recordName, recordMeta);
     }
 
     void stopRecording() {
         if (recordName == null) return;
         runner.stopRecording(new java.io.File(Storage.logDir(this), recordName + ".meta.txt"), recordMeta);
+        if (holdingRunner) { holdingRunner = false; runner.release(); }
     }
 }

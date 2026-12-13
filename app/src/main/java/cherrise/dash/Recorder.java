@@ -20,6 +20,7 @@ public final class Recorder {
     private BufferedWriter out;
     private String[] columns;
     private double[] values;
+    private String[] texts;
     private final Map<String, Integer> index = new HashMap<>();
     private volatile boolean active;
     private volatile long bytes;
@@ -44,6 +45,7 @@ public final class Recorder {
         out = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(csv), "UTF-8"), 1 << 16);
         columns = cols.toArray(new String[0]);
         values = new double[columns.length];
+        texts = new String[columns.length];
         index.clear();
         StringBuilder h = new StringBuilder("t_ms,wall_ms");
         for (int i = 0; i < columns.length; i++) {
@@ -69,6 +71,12 @@ public final class Recorder {
         if (i != null) values[i] = v;
     }
 
+    /** Text/hex cell (e.g. a byte-array getter). */
+    public void setText(String column, String text) {
+        Integer i = index.get(column);
+        if (i != null) texts[i] = text;
+    }
+
     /** Writes one row from the current values, then clears them so stale readings show as blanks. */
     public void row(long tMs, long wallMs) {
         if (!active) return;
@@ -77,7 +85,8 @@ public final class Recorder {
         for (int i = 0; i < values.length; i++) {
             sb.append(',');
             double v = values[i];
-            if (!Double.isNaN(v)) {
+            if (texts[i] != null) { sb.append(texts[i]); texts[i] = null; }
+            else if (!Double.isNaN(v)) {
                 if (v == Math.rint(v) && Math.abs(v) < 1e12) sb.append((long) v);
                 else sb.append(String.format(Locale.US, "%.6g", v));
             }

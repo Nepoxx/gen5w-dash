@@ -114,19 +114,24 @@ final class ListenerTap {
     private Object newListener(ClassLoader loader, final Class<?> iface, final String source) {
         int bc = -1;
         if (iface.getName().equals("com.hkmc.cluster.INavigationClusterListener")) {
-            try { bc = loader.loadClass(iface.getName() + "$Stub").getField("TRANSACTION_onHandleBatteryInfoResp").getInt(null); }
-            catch (ReflectiveOperationException | LinkageError ignored) { }
+            // AIDL stubs declare their transaction ids package-private, so getField() would not find them
+            try {
+                java.lang.reflect.Field f = loader.loadClass(iface.getName() + "$Stub").getDeclaredField("TRANSACTION_onHandleBatteryInfoResp");
+                f.setAccessible(true);
+                bc = f.getInt(null);
+            } catch (ReflectiveOperationException | LinkageError | RuntimeException ignored) { }
         }
         final int batteryCode = bc;
         final IBinder tap = new Binder() {
             @Override protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) {
                 if (code >= IBinder.FIRST_CALL_TRANSACTION && code <= 0xFFFFFF) {
-                    if (sink != null && code == batteryCode) {
+                    // if the id could not be resolved, accept any cluster callback that is exactly 8 ints with a plausible temperature
+                    if (sink != null && (code == batteryCode || batteryCode < 0 && iface.getName().endsWith("INavigationClusterListener"))) {
                         try {
                             data.setDataPosition(0);
                             data.enforceInterface(iface.getName());
                             int[] v = data.createIntArray();
-                            if (v != null && v.length == 8) sink.batteryInfo(SystemClock.elapsedRealtime(), v);
+                            if (v != null && v.length == 8 && (code == batteryCode || v[1] >= -40 && v[1] <= 60)) sink.batteryInfo(SystemClock.elapsedRealtime(), v);
                         } catch (RuntimeException ignored) { }
                     }
                     try { log.add(SystemClock.elapsedRealtime(), System.currentTimeMillis(), source, code, data.marshall()); }

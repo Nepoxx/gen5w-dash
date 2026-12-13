@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="cherrise.dash" android:versionCode="5" android:versionName="0.1.4">
+    package="cherrise.dash" android:versionCode="6" android:versionName="0.1.5">
     <uses-sdk android:minSdkVersion="19" android:targetSdkVersion="19" />
     <!-- Only for exporting dashboards / signal snapshots to a USB stick. Reading the car needs no permission. -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />

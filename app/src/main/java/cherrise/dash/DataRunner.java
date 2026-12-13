@@ -149,6 +149,13 @@ final class DataRunner {
                     Storage.writeAll(metaFile, meta + "\nrows: " + recorder.rows() + "\nbytes: " + recorder.bytes()
                             + (recorder.error().isEmpty() ? "" : "\nstopped: " + recorder.error()) + "\n" + serviceReport(services, demoMode));
                 } catch (java.io.IOException ignored) { }
+                // Copy to a USB stick if one is plugged in; otherwise just say where it is.
+                final String msg = Storage.usbDirs(context).isEmpty()
+                        ? "Recording saved on the head unit: " + metaFile.getParent()
+                        : Storage.exportLogs(context);
+                new Handler(android.os.Looper.getMainLooper()).post(new Runnable() {
+                    @Override public void run() { android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show(); }
+                });
             }
         };
         if (h != null) h.post(r); else r.run();

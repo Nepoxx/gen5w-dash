@@ -23,7 +23,9 @@ gauges and bar gauges on a fit-to-screen grid, defined in plain JSON.
   (`t_ms,wall_ms,hscan.getX,…,sig:motor_kw,…`, blank = no value, flushed every row, 150 MB cap). A
   `.meta.txt` next to it records head-unit firmware/build properties and every service, interface and getter
   with its read status. Header shows `● REC` with time and size. MENU → Show / export recordings copies
-  them to `<usb>/cherrise/logs/`. Files live in the app's external files dir
+  them to `<usb>/cherrise/logs/` — and stopping a recording copies it to a plugged-in stick automatically. Android 4.4 often
+  forbids apps from writing a stick's root, so it also tries `<usb>/Android/data/cherrise.dash/files/cherrise/logs/`;
+  if both fail, the message lists exactly what it tried and the recording stays on the head unit (**USB writes are unverified on real hardware**). Files live in the app's external files dir
   (`/sdcard/Android/data/cherrise.dash/files/cherrise/logs/`, `adb pull`-able), or internal storage if that is
   unavailable. Recording works in demo mode too (signals only).
 - **Demo data**: simulates an EV drive cycle so you can design dashboards at the desk.

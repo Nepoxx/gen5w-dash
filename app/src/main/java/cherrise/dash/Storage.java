@@ -102,7 +102,7 @@ final class Storage {
             Arrays.sort(kids);
             for (File k : kids) {
                 String n = k.getName().toLowerCase();
-                if (!k.isDirectory() || n.equals("emulated") || n.equals("self") || n.equals("legacy") || n.equals("sdcard0")
+                if (!k.isDirectory() || n.equals("emulated") || n.equals("self") || n.equals("legacy") || n.equals("sdcard0") || n.equals("sdcard")
                         || n.equals("secure") || n.equals("asec") || n.equals("obb")) continue;
                 if (!n.startsWith("usb") && !n.startsWith("sd") && !n.startsWith("ext")) continue;
                 out.add(k);
@@ -111,10 +111,37 @@ final class Storage {
         return out;
     }
 
+    /**
+     * Folders on removable sticks. KitKat usually denies apps writes to a stick's root, but allows the
+     * app-specific folder, so both are candidates (root first).
+     */
+    static List<File> usbDirs(Context c) {
+        List<File> out = new ArrayList<>();
+        for (File r : usbRoots()) {
+            out.add(new File(r, USB_DIR));
+            out.add(new File(r, "Android/data/" + c.getPackageName() + "/files/" + USB_DIR));
+        }
+        return out;
+    }
+
+    /** Really tries to create a file: File.canWrite() lies on some FAT mounts. */
+    static boolean writable(File dir) {
+        try {
+            dir.mkdirs();
+            if (!dir.isDirectory()) return false;
+            File t = new File(dir, ".cherrise-write-test");
+            FileOutputStream o = new FileOutputStream(t);
+            o.close();
+            return t.delete();
+        } catch (IOException | SecurityException e) {
+            return false;
+        }
+    }
+
     /** Places to look for / write files: USB sticks first, then the app's external files dir (adb-pushable). */
     static List<File> exchangeDirs(Context c) {
         List<File> out = new ArrayList<>();
-        for (File r : usbRoots()) out.add(new File(r, USB_DIR));
+        out.addAll(usbDirs(c));
         File ext = c.getExternalFilesDir(null);
         if (ext != null) out.add(new File(ext, USB_DIR));
         return out;
@@ -163,10 +190,7 @@ final class Storage {
     }
 
     static File writableExchangeDir(Context c) {
-        for (File d : exchangeDirs(c)) {
-            d.mkdirs();
-            if (d.isDirectory() && d.canWrite()) return d;
-        }
+        for (File d : exchangeDirs(c)) if (writable(d)) return d;
         return null;
     }
 
@@ -186,7 +210,11 @@ final class Storage {
     /** Recordings live in the app's external files dir (no permission, adb-pullable); falls back to internal storage. */
     static File logDir(Context c) {
         File ext = c.getExternalFilesDir(null);
-        File d = new File(ext != null ? new File(ext, USB_DIR) : c.getFilesDir(), "logs");
+        if (ext != null) {
+            File d = new File(new File(ext, USB_DIR), "logs");
+            if (writable(d)) return d;   // the path can exist yet be read-only
+        }
+        File d = new File(c.getFilesDir(), "logs");
         d.mkdirs();
         return d;
     }
@@ -206,10 +234,10 @@ final class Storage {
     static String exportLogs(Context c) {
         File[] files = logDir(c).listFiles();
         if (files == null || files.length == 0) return "No recordings to export.";
-        for (File root : usbRoots()) {
-            File dest = new File(new File(root, USB_DIR), "logs");
-            dest.mkdirs();
-            if (!dest.isDirectory() || !dest.canWrite()) continue;
+        StringBuilder tried = new StringBuilder();
+        for (File base : usbDirs(c)) {
+            File dest = new File(base, "logs");
+            if (!writable(dest)) { tried.append("\n  ✗ ").append(dest.getPath()); continue; }
             int n = 0;
             String err = "";
             for (File f : files) {
@@ -219,7 +247,8 @@ final class Storage {
             }
             return n + " file(s) copied to " + dest.getPath() + err;
         }
-        return "No writable USB drive found. Recordings stay in:\n" + logDir(c).getPath();
+        return (tried.length() == 0 ? "No USB drive detected under /storage or /mnt." : "Could not write to the USB drive. Tried:" + tried)
+                + "\n\nRecordings stay in:\n" + logDir(c).getPath();
     }
 
     static String resetUser(Context c) {

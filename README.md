@@ -32,6 +32,14 @@ gauges and bar gauges on a fit-to-screen grid, defined in plain JSON.
 - Read-only: only methods named `getXxx`/`isXxx` with no arguments (plus `getCarSpeed(byte 0)`) are ever called.
   Nothing is written to the car. Same approach as [NDash](https://github.com/MDVibeCode7/NDash).
 
+## Quiet Start (separate app)
+
+`quietstart/` is a second, tiny NEMESIS package (`cherrise.quietstart`) that does one thing: after the head unit starts,
+it calls the factory service's `hideConsentScreen()` (the call HMG-API's "dismiss startup notice" uses) — only in Park,
+only if you turn it on (off by default), a handful of attempts then it stops. Cherrise itself stays read-only; this is
+the only part that sends a command, so it is a separate install with its own switch and log. Untested on a real car:
+the "Dismiss now" button reports whether the car accepts the call from a normal app ("REFUSED by the car" if not).
+
 ## What the head unit can and cannot tell you (Ioniq-class EV, found by recording on a real car)
 
 Available: speed, pedals, steering, gear, charging state and charger power, and — via the cluster battery packet
@@ -73,7 +81,8 @@ Needs JDK 17, Android SDK platform 19 and build-tools (see `scripts/env.sh`); no
 ```sh
 ./scripts/test.sh      # pure-JVM tests of the core
 ./scripts/build.sh     # build/cherrise-<version>.apk (debug-signed, key in ~/.config/cherrise)
-./scripts/package.py   # NEMESIS package zip + USB stick folder
+./scripts/build.sh quietstart   # the startup-notice app
+./scripts/package.py   # NEMESIS package zips + build/nemesis-usb/ (a package list for the stick)
 ```
 
 Install: copy the contents of `build/cherrise.dash-<v>-nemesis-usb/` to a USB stick root and plug it into a

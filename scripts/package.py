@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds NEMESIS package zips for Cherrise and Quiet Start, plus a USB stick folder (a NEMESIS package list)."""
+"""Builds NEMESIS package zips for Gen5W Dash and Quiet Start, plus a USB stick folder (a NEMESIS package list)."""
 import datetime, glob, os, re, sys, zipfile
 
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -7,8 +7,8 @@ os.chdir(root)
 
 MODULES = [
     # module dir, apk glob, name inside the zip, zip file id
-    ("app", "build/cherrise-*.apk", "Cherrise.apk", "cherrise.dash"),
-    ("quietstart", "build/quietstart-*.apk", "QuietStart.apk", "cherrise.quietstart"),
+    ("app", "build/gen5w-*.apk", "Gen5WDash.apk", "gen5w.dash"),
+    ("quietstart", "build/quietstart-*.apk", "QuietStart.apk", "gen5w.quietstart"),
 ]
 only = sys.argv[1:] or [m[0] for m in MODULES]
 rows, built = [], []

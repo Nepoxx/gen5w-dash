@@ -1,4 +1,4 @@
-# Cherrise
+# gen5w-dash
 
 A Grafana-style "nerd stats" dashboard for a Hyundai/Kia **Gen5W** head unit, shipped as a
 [NEMESIS](https://github.com/xwtk/hmg_nemesis/wiki/Packages) package. Live time-series graphs, stat tiles,
@@ -23,10 +23,10 @@ gauges and bar gauges on a fit-to-screen grid, defined in plain JSON.
   (`t_ms,wall_ms,hscan.getX,…,sig:motor_kw,…`, blank = no value, flushed every row, 150 MB cap). A
   `.meta.txt` next to it records head-unit firmware/build properties and every service, interface and getter
   with its read status. Header shows `● REC` with time and size. MENU → Show / export recordings copies
-  them to `<usb>/cherrise/logs/` — and stopping a recording copies it to a plugged-in stick automatically. Android 4.4 often
-  forbids apps from writing a stick's root, so it also tries `<usb>/Android/data/cherrise.dash/files/cherrise/logs/`;
+  them to `<usb>/gen5w/logs/` — and stopping a recording copies it to a plugged-in stick automatically. Android 4.4 often
+  forbids apps from writing a stick's root, so it also tries `<usb>/Android/data/gen5w.dash/files/gen5w/logs/`;
   if both fail, the message lists exactly what it tried and the recording stays on the head unit (**USB writes are unverified on real hardware**). Files live in the app's external files dir
-  (`/sdcard/Android/data/cherrise.dash/files/cherrise/logs/`, `adb pull`-able), or internal storage if that is
+  (`/sdcard/Android/data/gen5w.dash/files/gen5w/logs/`, `adb pull`-able), or internal storage if that is
   unavailable. Recording works in demo mode too (signals only).
 - **Demo data**: simulates an EV drive cycle so you can design dashboards at the desk.
 - Read-only: only methods named `getXxx`/`isXxx` with no arguments (plus `getCarSpeed(byte 0)`) are ever called.
@@ -34,9 +34,9 @@ gauges and bar gauges on a fit-to-screen grid, defined in plain JSON.
 
 ## Quiet Start (separate app)
 
-`quietstart/` is a second, tiny NEMESIS package (`cherrise.quietstart`) that does one thing: after the head unit starts,
+`quietstart/` is a second, tiny NEMESIS package (`gen5w.quietstart`) that does one thing: after the head unit starts,
 it calls the factory service's `hideConsentScreen()` (the call HMG-API's "dismiss startup notice" uses) — only in Park,
-only if you turn it on (off by default), a handful of attempts then it stops. Cherrise itself stays read-only; this is
+only if you turn it on (off by default), a handful of attempts then it stops. Gen5W Dash itself stays read-only; this is
 the only part that sends a command, so it is a separate install with its own switch and log. Untested on a real car:
 the "Dismiss now" button reports whether the car accepts the call from a normal app ("REFUSED by the car" if not).
 
@@ -53,9 +53,9 @@ give real values. Method credit: documented by the HMG-API / EV Routing projects
 
 ## Find your signals, then map them
 
-1. Install, open Cherrise, MENU → Signal explorer, drive around, tick *changing only*, filter by `temp`, `coolant`,
+1. Install, open Gen5W Dash, MENU → Signal explorer, drive around, tick *changing only*, filter by `temp`, `coolant`,
    `kw`, `batt`, … Note the keys, e.g. `hscan.getBatSoc`.
-2. MENU → Export dashboards to USB. Edit `cherrise/dashboards/ev.json` on a PC and add mappings:
+2. MENU → Export dashboards to USB. Edit `gen5w/dashboards/ev.json` on a PC and add mappings:
    ```json
    "signals": {
      "hv_v":  {"source": "hscan.getSomeVoltage", "unit": "V",  "scale": 0.1},
@@ -80,19 +80,19 @@ Needs JDK 17, Android SDK platform 19 and build-tools (see `scripts/env.sh`); no
 
 ```sh
 ./scripts/test.sh      # pure-JVM tests of the core
-./scripts/build.sh     # build/cherrise-<version>.apk (debug-signed, key in ~/.config/cherrise)
+./scripts/build.sh     # build/gen5w-<version>.apk (debug-signed, key in ~/.config/gen5w)
 ./scripts/build.sh quietstart   # the startup-notice app
 ./scripts/package.py   # NEMESIS package zips + build/nemesis-usb/ (a package list for the stick)
 ```
 
-Install: copy the contents of `build/cherrise.dash-<v>-nemesis-usb/` to a USB stick root and plug it into a
+Install: copy the contents of `build/gen5w.dash-<v>-nemesis-usb/` to a USB stick root and plug it into a
 head unit that already runs NEMESIS (it asks to confirm). The APK declares `WRITE_EXTERNAL_STORAGE` only for the
 USB import/export.
 
 ## Layout
 
 ```
-app/src/main/java/cherrise/dash/
+app/src/main/java/gen5w/dash/
   Series, Expr, Model, SignalEngine, DemoSource   pure Java core (unit-tested)
   FactoryService, DataRunner                      reflection onto OEM services, polling loop
   PanelView + TimeSeries/Stat/Gauge/BarPanel      rendering

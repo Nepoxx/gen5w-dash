@@ -6,4 +6,4 @@ fi
 [ -n "${JAVA_HOME:-}" ] && export PATH="$JAVA_HOME/bin:$PATH"
 tools="${BUILD_TOOLS_DIR:-$(ls -d "$sdk"/build-tools/* 2>/dev/null | sort -V | tail -1)}"
 platform="${ANDROID_JAR:-$sdk/platforms/android-19/android.jar}"
-orgjson="${ORG_JSON_JAR:-$HOME/.cache/cherrise/org.json.jar}"   # test-only dependency (Android ships org.json)
+orgjson="${ORG_JSON_JAR:-$HOME/.cache/gen5w/org.json.jar}"   # test-only dependency (Android ships org.json)

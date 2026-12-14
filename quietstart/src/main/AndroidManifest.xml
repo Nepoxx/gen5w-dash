@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="cherrise.quietstart" android:versionCode="1" android:versionName="0.1.0">
+    package="gen5w.quietstart" android:versionCode="1" android:versionName="0.1.0">
     <uses-sdk android:minSdkVersion="19" android:targetSdkVersion="19" />
     <!-- Only to run once after the head unit starts. Nothing else is requested. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />

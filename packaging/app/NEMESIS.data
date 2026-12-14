@@ -1,7 +1,7 @@
 [nemesis]
 version=1.1
-id=cherrise.dash
-name=Cherrise
+id=gen5w.dash
+name=Gen5W Dash
 type=application
 package-version=0.1.6
 short-desc=Grafana-style live graphs of car signals
@@ -12,6 +12,6 @@ changelog=Live motor power from HEV flag; new EV dashboard
 
 [app.0]
 kind=apk
-path=app/Cherrise.apk
-package=cherrise.dash
-component=cherrise.dash/.DashActivity
+path=app/Gen5WDash.apk
+package=gen5w.dash
+component=gen5w.dash/.DashActivity

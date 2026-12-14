@@ -1,6 +1,6 @@
 [nemesis]
 version=1.1
-id=cherrise.quietstart
+id=gen5w.quietstart
 name=Quiet Start
 type=application
 package-version=0.1.0
@@ -12,5 +12,5 @@ models=any
 [app.0]
 kind=apk
 path=app/QuietStart.apk
-package=cherrise.quietstart
-component=cherrise.quietstart/.MainActivity
+package=gen5w.quietstart
+component=gen5w.quietstart/.MainActivity

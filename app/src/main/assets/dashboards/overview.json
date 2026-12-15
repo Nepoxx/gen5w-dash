@@ -5,7 +5,7 @@
     "speed":   {"source": "hscan.getCarSpeed",        "unit": "km/h", "label": "Speed"},
     "pedal":   {"source": "hscan.getAccelPdlVal",     "unit": "",     "label": "Accelerator"},
     "brake":   {"source": "hscan.getCylPrsrVal",      "unit": "",     "label": "Brake"},
-    "steering":{"source": "hscan.navi_getSasAngleVal","unit": "°",    "label": "Steering"},
+    "steering": {"source": "hscan.getSasAngleVal",     "unit": "°",    "label": "Steering"},
     "soc12v":  {"source": "hscan.getBatSoc",          "unit": "",     "label": "12V charge"}
   },
   "panels": [

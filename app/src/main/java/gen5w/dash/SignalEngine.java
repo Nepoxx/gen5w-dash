@@ -23,6 +23,9 @@ public final class SignalEngine {
         final Expr expr;
         double accum;      // for integrate
         long lastT = -1;
+        double base = Double.NaN;   // for delta: first value seen
+        int state;                  // for schmitt: -1, 0, +1
+        double lastGood = Double.NaN;   // for hold
         final java.util.ArrayList<double[]> hist = new java.util.ArrayList<>();   // for derive: (t, value)
         Derived(Model.DerivedDef def) {
             this.def = def;
@@ -123,6 +126,19 @@ public final class SignalEngine {
                 v = d.expr.eval(r);
             } else if (d.def.derive != null) {
                 v = derivative(d, r.get(d.def.derive), t);
+            } else if (d.def.delta != null) {
+                double in = r.get(d.def.delta);
+                if (Double.isNaN(d.base) && !Double.isNaN(in)) d.base = in;
+                v = Double.isNaN(in) ? Double.NaN : (in - d.base) * d.def.factor;
+            } else if (d.def.schmitt != null) {
+                double in = r.get(d.def.schmitt);
+                if (Double.isNaN(in)) v = Double.NaN;
+                else {
+                    if (d.state == 0) d.state = in >= d.def.enter ? 1 : in <= -d.def.enter ? -1 : 0;
+                    else if (d.state > 0 && in < d.def.exit) d.state = 0;
+                    else if (d.state < 0 && in > -d.def.exit) d.state = 0;
+                    v = d.state;
+                }
             } else {
                 double in = r.get(d.def.integrate);
                 if (!Double.isNaN(in) && d.lastT >= 0 && t > d.lastT && t - d.lastT <= MAX_INTEGRATION_GAP_MS) {
@@ -131,7 +147,10 @@ public final class SignalEngine {
                 d.lastT = Double.isNaN(in) ? -1 : t;
                 v = d.accum;
             }
-            if (!Double.isNaN(v) && !Double.isInfinite(v)) putDirect(d.def.name, v, t);
+            boolean ok = !Double.isNaN(v) && !Double.isInfinite(v);
+            if (ok) d.lastGood = v;
+            else if (d.def.hold && !Double.isNaN(d.lastGood)) { v = d.lastGood; ok = true; }
+            if (ok) putDirect(d.def.name, v, t);
         }
     }
 
@@ -146,7 +165,8 @@ public final class SignalEngine {
     private static double derivative(Derived d, double in, long t) {
         long window = (long) (d.def.windowS * 1000);
         if (Double.isNaN(in)) { d.hist.clear(); return Double.NaN; }
-        if (d.hist.isEmpty() || t - d.hist.get(d.hist.size() - 1)[0] >= 250) d.hist.add(new double[]{t, in});
+        long every = Math.max(250, window / 400);   // long windows are sampled more coarsely to bound memory
+        if (d.hist.isEmpty() || t - d.hist.get(d.hist.size() - 1)[0] >= every) d.hist.add(new double[]{t, in});
         // keep one sample at or before the window start
         while (d.hist.size() > 1 && d.hist.get(1)[0] <= t - window) d.hist.remove(0);
         double[] first = d.hist.get(0);
@@ -164,6 +184,6 @@ public final class SignalEngine {
     public synchronized void clearHistory() {
         series.clear();
         current.clear();
-        for (Derived d : derived) { d.accum = 0; d.lastT = -1; d.hist.clear(); }
+        for (Derived d : derived) { d.accum = 0; d.lastT = -1; d.hist.clear(); d.base = Double.NaN; d.state = 0; d.lastGood = Double.NaN; }
     }
 }

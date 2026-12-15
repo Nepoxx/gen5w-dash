@@ -27,8 +27,12 @@ public final class Model {
 
     /** A signal computed from other signals. Either {@code expr}, or {@code integrate} (value integrated over hours). */
     public static final class DerivedDef {
-        public String name, expr, integrate, derive, unit = "", label;
+        public String name, expr, integrate, derive, delta, schmitt, unit = "", label;
         public double windowS = 30, factor = 1;
+        /** when the value is unavailable (e.g. efficiency while stopped), keep showing the last good one */
+        public boolean hold;
+        /** schmitt: switch to +1/-1 beyond +-enter, back to 0 only inside +-exit (hysteresis) */
+        public double enter = 1, exit = 0.5;
     }
 
     public static final class Threshold {
@@ -49,6 +53,8 @@ public final class Model {
         public int decimals = -1;
         public boolean spark;
         public String unit;
+        /** stat: text shown instead of the number when the value rounds to the key (e.g. -1 -> "WORSENING") */
+        public Map<Long, String> texts = new LinkedHashMap<>();
         public List<SeriesDef> series = new ArrayList<>();
         public List<Threshold> thresholds = new ArrayList<>();
     }
@@ -113,10 +119,16 @@ public final class Model {
             e.expr = o.optString("expr", null);
             e.integrate = o.optString("integrate", null);
             e.derive = o.optString("derive", null);
+            e.delta = o.optString("delta", null);
+            e.schmitt = o.optString("schmitt", null);
+            e.enter = o.optDouble("enter", 1);
+            e.exit = o.optDouble("exit", e.enter / 2);
+            e.hold = o.optBoolean("hold", false);
             e.windowS = o.optDouble("window_s", 30);
             e.factor = o.optDouble("factor", 1);
-            if (e.expr == null && e.integrate == null && e.derive == null) throw new JSONException("derived '" + e.name + "' needs expr, integrate or derive");
-            if (e.derive != null && (e.windowS < 1 || e.windowS > 600)) throw new JSONException("derived '" + e.name + "': window_s must be 1..600");
+            if (e.expr == null && e.integrate == null && e.derive == null && e.delta == null && e.schmitt == null) throw new JSONException("derived '" + e.name + "' needs expr, integrate, derive, delta or schmitt");
+            if (e.derive != null && (e.windowS < 1 || e.windowS > 3600)) throw new JSONException("derived '" + e.name + "': window_s must be 1..3600");
+            if (e.schmitt != null && (!(e.enter > 0) || e.exit < 0 || e.exit >= e.enter)) throw new JSONException("derived '" + e.name + "': need 0 <= exit < enter");
             if (e.expr != null) Expr.parse(e.expr); // validate now, not at runtime
             e.unit = o.optString("unit", "");
             e.label = o.optString("label", e.name);
@@ -154,6 +166,13 @@ public final class Model {
                 s.color = parseColor(so.optString("color", null), PALETTE[j % PALETTE.length]);
                 s.fill = so.optBoolean("fill", false);
                 p.series.add(s);
+            }
+            JSONObject tx = o.optJSONObject("texts");
+            JSONArray txNames = tx == null ? null : tx.names();
+            for (int j = 0; txNames != null && j < txNames.length(); j++) {
+                String k = txNames.getString(j);
+                try { p.texts.put(Math.round(Double.parseDouble(k)), tx.getString(k)); }
+                catch (NumberFormatException ex) { throw new JSONException("panel '" + p.title + "': texts key '" + k + "' is not a number"); }
             }
             JSONArray th = o.optJSONArray("thresholds");
             for (int j = 0; th != null && j < th.length(); j++) {

@@ -3,7 +3,7 @@ package gen5w.dash;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
-/** Small arithmetic expression language for derived signals: + - * / ^, parentheses, abs/min/max/sqrt/pow/clamp. */
+/** Small arithmetic expression language for derived signals: + - * / ^, parentheses, abs/min/max/sqrt/pow/clamp, gt/lt/if (conditions: 1 = true) nan() (no value) and coalesce(a, b). */
 public abstract class Expr {
     public interface Resolver { double get(String name); }
 
@@ -75,6 +75,11 @@ public abstract class Expr {
                 case "min": return Math.min(v[0], v[1]);
                 case "max": return Math.max(v[0], v[1]);
                 case "pow": return Math.pow(v[0], v[1]);
+                case "gt": return Double.isNaN(v[0]) || Double.isNaN(v[1]) ? Double.NaN : v[0] > v[1] ? 1 : 0;
+                case "lt": return Double.isNaN(v[0]) || Double.isNaN(v[1]) ? Double.NaN : v[0] < v[1] ? 1 : 0;
+                case "if": return Double.isNaN(v[0]) ? Double.NaN : v[0] != 0 ? v[1] : v[2];   // if(cond, then, else); NaN cond -> NaN
+                case "nan": return Double.NaN;
+                case "coalesce": return Double.isNaN(v[0]) ? v[1] : v[0];   // first argument that has a value
                 default: return Math.max(v[1], Math.min(v[2], v[0])); // clamp(x, lo, hi)
             }
         }
@@ -83,9 +88,10 @@ public abstract class Expr {
 
     private static int arity(String fn) {
         switch (fn) {
+            case "nan": return 0;
             case "abs": case "sqrt": return 1;
-            case "min": case "max": case "pow": return 2;
-            case "clamp": return 3;
+            case "min": case "max": case "pow": case "gt": case "lt": case "coalesce": return 2;
+            case "clamp": case "if": return 3;
             default: return -1;
         }
     }

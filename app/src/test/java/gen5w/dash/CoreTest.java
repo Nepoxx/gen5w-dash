@@ -22,6 +22,8 @@ public final class CoreTest {
         expr();
         engine();
         derive();
+        derivedKinds();
+        efficiency();
         signedBits();
         model();
         demo();
@@ -70,6 +72,12 @@ public final class CoreTest {
         near(Expr.parse("max(abs(-4), a)").eval(r), 4, "functions");
         near(Expr.parse("1.5e2").eval(r), 150, "exponent literal");
         check(Double.isNaN(Expr.parse("a / 0").eval(r)), "division by zero is NaN");
+        near(Expr.parse("if(gt(a, 2), 10, 20)").eval(r), 10, "if/gt true");
+        near(Expr.parse("if(lt(a, 2), 10, 20)").eval(r), 20, "if/lt false");
+        check(Double.isNaN(Expr.parse("if(gt(a, 5), 1, nan())").eval(r)), "nan() has no value");
+        check(Double.isNaN(Expr.parse("if(gt(missing, 5), 1, 2)").eval(r)), "condition on missing signal is NaN");
+        near(Expr.parse("coalesce(missing, a)").eval(r), 3, "coalesce falls through NaN");
+        near(Expr.parse("coalesce(a, 9)").eval(r), 3, "coalesce keeps first value");
         check(Double.isNaN(Expr.parse("missing + 1").eval(r)), "missing signal propagates NaN");
         check(Expr.parse("a * b + max(c, a)").names().equals(new java.util.LinkedHashSet<>(Arrays.asList("a", "b", "c"))), "names()");
         for (String bad : new String[]{"1 +", "(1", "foo(1)", "1 2", "max(1)", "$x"}) {
@@ -129,8 +137,70 @@ public final class CoreTest {
         catch (org.json.JSONException ok) { check(true, "bad window rejected"); }
     }
 
+    static void derivedKinds() throws Exception {
+        Model.Dashboard d = Model.parse("t", "{\"derived\":["
+            + "{\"name\":\"used\",\"delta\":\"e\",\"factor\":-1},"
+            + "{\"name\":\"st\",\"schmitt\":\"x\",\"enter\":8,\"exit\":3},"
+            + "{\"name\":\"g\",\"expr\":\"if(gt(x, 100), 1, nan())\",\"hold\":true}],\"panels\":[{\"signal\":\"st\",\"texts\":{\"-1\":\"WORSE\",\"1\":\"BETTER\"}}]}");
+        check("WORSE".equals(d.panels.get(0).texts.get(-1L)) && "BETTER".equals(d.panels.get(0).texts.get(1L)), "stat texts parsed");
+        SignalEngine e = new SignalEngine();
+        List<Model.Dashboard> l = new ArrayList<>(); l.add(d);
+        e.configure(l);
+        e.putDirect("e", 50, 0); e.putDirect("x", 0, 0); e.evaluateDerived(0);
+        e.putDirect("e", 48.5, 1000); e.evaluateDerived(1000);
+        near(e.latest("used"), 1.5, "delta = energy used since first sample");
+        // Schmitt: must pass +-8 to leave steady, then stays until inside +-3
+        double[] in = {0, 5, 7.9, 8, 6, 4, 3.5, 2.9, 5, 7, -7, -8.5, -5, -3.1, -2, 0, 2};
+        double[] want = {0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, -1, -1, -1, 0, 0, 0};
+        long t = 2000;
+        for (int i = 0; i < in.length; i++, t += 1000) {
+            e.putDirect("x", in[i], t); e.evaluateDerived(t);
+            near(e.latest("st"), want[i], "schmitt step " + i + " (in " + in[i] + ")");
+        }
+        // hold: unavailable (NaN) result keeps the last good value; never-good stays unavailable
+        check(Double.isNaN(e.latest("g")), "hold: nothing before first good value");
+        e.putDirect("x", 150, t); e.evaluateDerived(t); t += 1000;
+        near(e.latest("g"), 1, "hold: good value passes");
+        e.putDirect("x", 10, t); e.evaluateDerived(t);
+        near(e.latest("g"), 1, "hold: keeps last good value when unavailable");
+        e.clearHistory();
+        check(Double.isNaN(e.latest("g")), "clearHistory forgets held value");
+        try { Model.parse("x", "{\"derived\":[{\"name\":\"a\",\"schmitt\":\"x\",\"enter\":3,\"exit\":5}]}"); check(false, "exit >= enter rejected"); }
+        catch (org.json.JSONException ok) { check(true, "exit >= enter rejected"); }
+        Model.parse("x", "{\"derived\":[{\"name\":\"a\",\"derive\":\"e\",\"window_s\":900}]}");
+        check(true, "15 min derive window accepted");
+    }
+
+    static void efficiency() throws Exception {
+        SignalEngine e = new SignalEngine();
+        List<Model.Dashboard> l = new ArrayList<>();
+        l.add(Model.parse("eff", resource("dashboards/efficiency.json")));
+        e.configure(l);
+        DemoSource demo = new DemoSource();
+        double dist = 0, firstE = Double.NaN;
+        long stoppedSince = -1;
+        for (long t = 0; t <= 1200000; t += 125) {     // 20 minutes of demo driving
+            demo.step(e, t);
+            if (Double.isNaN(firstE) && !Double.isNaN(e.latest("energy_kwh"))) firstE = e.latest("energy_kwh");
+            if (t == 200000) check(!Double.isNaN(e.latest("eff_5m")) && Double.isNaN(e.latest("eff_15m")), "5 min efficiency appears before 15 min");
+        }
+        double e5 = e.latest("eff_5m"), e15 = e.latest("eff_15m"), et = e.latest("eff_trip");
+        check(e5 > 8 && e5 < 60, "5 min efficiency plausible: " + e5);
+        check(e15 > 8 && e15 < 60 && et > 8 && et < 60, "15 min / trip efficiency plausible: " + e15 + " / " + et);
+        double km = e.latest("dist_km"), used = e.latest("trip_kwh");
+        near(used / km * 100, et, "trip efficiency = used / distance");
+        double kwh = e.latest("energy_kwh"), range = e.latest("range_est");
+        check(range > 0, "range estimate exists");
+        near(range, kwh / e.latest("eff_15m") * 100, "range = remaining / 15 min efficiency");
+        double tr = e.latest("trend_pct"), ts = e.latest("trend_state");
+        check(!Double.isNaN(tr) && (ts == -1 || ts == 0 || ts == 1), "trend produced: " + tr + " -> " + ts);
+        near(e.latest("gom_km"), Math.round(kwh / 0.185), "GoM = base + extra");
+        System.out.printf("  demo 20 min: %.1f km, %.2f kWh used, eff 5m %.1f / 15m %.1f / trip %.1f kWh/100km, range %.0f km (GoM %.0f), trend %.1f %% -> %.0f%n",
+            km, used, e5, e15, et, range, e.latest("gom_km"), tr, ts);
+    }
+
     static void model() throws Exception {
-        for (String f : new String[]{"overview", "ev"}) {
+        for (String f : new String[]{"overview", "ev", "efficiency"}) {
             Model.Dashboard d = Model.parse(f, resource("dashboards/" + f + ".json"));
             check(d.panels.size() > 3, f + " has panels");
             check(d.rows() >= 15, f + " rows");

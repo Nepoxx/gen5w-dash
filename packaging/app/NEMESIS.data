@@ -8,7 +8,7 @@ short-desc=Grafana-style live graphs of car signals
 detailed-desc=Customisable dashboards with live graphs, stats and gauges, a signal explorer to find what your car exposes, and a demo mode. Read-only.
 os=any
 models=any
-changelog=Efficiency & range dashboard (kWh/100km, trend, range estimate), kWh units, loads graph, steering fix
+changelog=Efficiency & range dashboard, kWh units, loads graph
 
 [app.0]
 kind=apk

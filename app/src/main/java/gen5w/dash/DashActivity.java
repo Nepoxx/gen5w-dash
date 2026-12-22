@@ -196,7 +196,8 @@ public final class DashActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         int pad = (int) Ui.dp(this, 16);
         box.setPadding(pad, pad / 2, pad, pad / 2);
-        final RadioButton miles = choice(box, "Distance and speed", "km, km/h, kWh/100km", "miles, mph, kWh/100mi", app.units.miles);
+        final RadioButton miles = choice(box, "Distance and speed", "km, km/h, kWh/100km",
+            "miles, mph, " + new Units(true, false).label("kWh/100km"), app.units.miles);
         final RadioButton fahrenheit = choice(box, "Temperature", "°C", "°F", app.units.fahrenheit);
         new AlertDialog.Builder(this, AlertDialog.THEME_HOLO_DARK).setTitle("Settings").setView(box)
             .setPositiveButton("OK", new DialogInterface.OnClickListener() {

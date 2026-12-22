@@ -12,9 +12,11 @@ import android.view.ContextThemeWrapper;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.util.ArrayList;
@@ -158,6 +160,7 @@ public final class DashActivity extends Activity {
         final boolean rec = app.runner.recorder.isActive();
         final String[] items = {
             "Settings…",
+            "About…",
             demo ? "Demo data: ON  (tap to use the car)" : "Demo data: OFF  (tap to simulate an EV)",
             rec ? "Stop recording  (" + app.runner.recorder.rows() + " rows, " + app.runner.recorder.bytes() / 1024 + " KB)"
                 : "Record ALL signals to a CSV log",
@@ -173,14 +176,15 @@ public final class DashActivity extends Activity {
             @Override public void onClick(DialogInterface d, int which) {
                 switch (which) {
                     case 0: showSettings(); break;
-                    case 1: app.setDemo(!demo); break;
-                    case 2: if (rec) app.stopRecording(); else app.startRecording(); break;
-                    case 3: startActivity(new Intent(DashActivity.this, ExplorerActivity.class)); break;
-                    case 4: showLogs(); break;
-                    case 5: app.reloadDashboards(); rebuildTabs(); if (!app.loaded.errors.isEmpty()) showErrors(); break;
-                    case 6: message("Import", Storage.importFromUsb(DashActivity.this)); app.reloadDashboards(); rebuildTabs(); break;
-                    case 7: message("Export", Storage.exportToUsb(DashActivity.this)); break;
-                    case 8: message("Reset", Storage.resetUser(DashActivity.this)); app.reloadDashboards(); rebuildTabs(); break;
+                    case 1: showAbout(); break;
+                    case 2: app.setDemo(!demo); break;
+                    case 3: if (rec) app.stopRecording(); else app.startRecording(); break;
+                    case 4: startActivity(new Intent(DashActivity.this, ExplorerActivity.class)); break;
+                    case 5: showLogs(); break;
+                    case 6: app.reloadDashboards(); rebuildTabs(); if (!app.loaded.errors.isEmpty()) showErrors(); break;
+                    case 7: message("Import", Storage.importFromUsb(DashActivity.this)); app.reloadDashboards(); rebuildTabs(); break;
+                    case 8: message("Export", Storage.exportToUsb(DashActivity.this)); break;
+                    case 9: message("Reset", Storage.resetUser(DashActivity.this)); app.reloadDashboards(); rebuildTabs(); break;
                     default: app.engine.clearHistory();
                 }
             }
@@ -219,6 +223,29 @@ public final class DashActivity extends Activity {
         group.check(useSecond ? 2 : 1);
         box.addView(group);
         return buttons[1];
+    }
+
+    private void showAbout() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.HORIZONTAL);
+        int pad = (int) Ui.dp(this, 16);
+        box.setPadding(pad, pad, pad, pad);
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.ic_launcher);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams((int) Ui.dp(this, 72), (int) Ui.dp(this, 72));
+        lp.rightMargin = pad;
+        box.addView(logo, lp);
+        LinearLayout text = new LinearLayout(this);
+        text.setOrientation(LinearLayout.VERTICAL);
+        text.addView(label("Gen5W Dash " + BuildConfigInfo.version(this), Ui.TEXT, 18, true));
+        text.addView(label("by Nepoxx", Ui.ACCENT, 15, true));
+        text.addView(label("github.com/Nepoxx/gen5w-dash", Ui.TEXT, 13, false));
+        text.addView(label("\nLive graphs of your car's signals. It only reads from the car, never writes to it.\n"
+            + "\nThanks to NDash, HMG-API / Open-HMG, and xwtk (NEMESIS).\nNot affiliated with Hyundai or Kia.", Ui.TEXT_DIM, 13, false));
+        box.addView(text);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(box);
+        new AlertDialog.Builder(this, AlertDialog.THEME_HOLO_DARK).setTitle("About").setView(scroll).setPositiveButton("OK", null).show();
     }
 
     private void showLogs() {

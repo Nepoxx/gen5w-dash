@@ -8,7 +8,7 @@ short-desc=Grafana-style live graphs of car signals
 detailed-desc=Customisable dashboards with live graphs, stats and gauges, a signal explorer to find what your car exposes, and a demo mode. Read-only.
 os=any
 models=any
-changelog=Settings menu: miles and mi/kWh, Fahrenheit
+changelog=Settings (miles, mi/kWh, Fahrenheit) and About page
 
 [app.0]
 kind=apk

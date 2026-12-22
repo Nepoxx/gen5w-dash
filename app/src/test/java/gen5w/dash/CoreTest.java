@@ -24,6 +24,7 @@ public final class CoreTest {
         derive();
         derivedKinds();
         efficiency();
+        stopAfterRegen();
         signedBits();
         model();
         demo();
@@ -45,6 +46,7 @@ public final class CoreTest {
         s.add(900, Double.NaN);
         near(s.last(), 7, "NaN ignored");
         near(s.valueAt(450), 4, "valueAt");
+        check(Double.isNaN(s.valueAt(2000, 500)), "valueAt ignores a sample older than maxAge");
         check(Double.isNaN(s.valueAt(10)), "valueAt before first sample is NaN");
 
         Series big = new Series(20000);
@@ -197,6 +199,28 @@ public final class CoreTest {
         near(e.latest("gom_km"), Math.round(kwh / 0.185), "GoM = base + extra");
         System.out.printf("  demo 20 min: %.1f km, %.2f kWh used, eff 5m %.1f / 15m %.1f / trip %.1f kWh/100km, range %.0f km (GoM %.0f), trend %.1f %% -> %.0f%n",
             km, used, e5, e15, et, range, e.latest("gom_km"), tr, ts);
+    }
+
+    /** Seen on the car: braking to a stop, the counter gains a step while little distance is left in the 1 min window. */
+    static void stopAfterRegen() throws Exception {
+        SignalEngine e = new SignalEngine();
+        List<Model.Dashboard> l = new ArrayList<>();
+        l.add(Model.parse("eff", resource("dashboards/efficiency.json")));
+        e.configure(l);
+        double raw = 21200, min = 0;
+        long t = 0;
+        for (; t <= 200000; t += 250) {                       // 50 km/h until 100 s, brake to 0 by 110 s, then wait
+            double kmh = t < 100000 ? 50 : Math.max(0, 50 - (t - 100000) / 200.0);
+            if (t % 4000 == 0 && t < 100000) raw -= 10;       // 20 Wh every 4 s = 36 kWh/100km
+            if (t == 108000) raw += 48;                       // +96 Wh from regen
+            e.onRaw("hscan.getCarSpeed", kmh, t);
+            e.onRaw("cluster.batt_energy_raw", raw, t);
+            e.evaluateDerived(t);
+            if (!Double.isNaN(e.latest("eff_1m"))) min = Math.min(min, e.latest("eff_1m"));
+        }
+        check(min > -40, "1 min efficiency stays bounded through a regen stop: " + min);
+        check(t - e.series("eff_1m").lastTime() > 30000, "1 min efficiency goes blank when stopped instead of freezing");
+        check(t - e.series("eff_5m").lastTime() <= 250 && e.latest("eff_5m") > 0, "5 min efficiency still shown when stopped");
     }
 
     static void model() throws Exception {

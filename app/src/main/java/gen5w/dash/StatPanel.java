@@ -43,10 +43,14 @@ final class StatPanel extends PanelView {
             if (def.spark) drawSpark(c, s, cl + 2, top, cr - 2, b, color);
 
             String unitText = unitFor(s);
+            boolean hasLabel = def.series.size() > 1 || s.label != null;
+            // Too short to stack a label under the number: put it beside the unit instead.
+            boolean inline = hasLabel && b - top < Ui.dp(ctx, 40);
+            if (inline) unitText = (unitText + " " + labelFor(s)).trim();
             String txt = Double.isNaN(v) || !def.texts.containsKey(Math.round(v)) ? Ui.format(v, def.decimals) : def.texts.get(Math.round(v));
             float avail = cw - Ui.dp(ctx, 8);
-            float uw = Double.isNaN(v) || unitText.length() == 0 ? 0 : unit.measureText(unitText) + Ui.dp(ctx, 4);
-            float maxSize = Math.min((b - top) * 0.6f, Ui.dp(ctx, 72));
+            float uw = (Double.isNaN(v) && !inline) || unitText.length() == 0 ? 0 : unit.measureText(unitText) + Ui.dp(ctx, 4);
+            float maxSize = Math.min((b - top) * (inline ? 0.9f : 0.6f), Ui.dp(ctx, 72));
             Ui.fit(value, txt, avail - uw, maxSize);
             value.setColor(color);
             float baseY = top + (b - top) * 0.5f + value.getTextSize() * 0.35f;
@@ -58,7 +62,7 @@ final class StatPanel extends PanelView {
                 unit.setTextSize(Math.max(Ui.dp(ctx, 10), value.getTextSize() * 0.32f));
                 c.drawText(unitText, startX + tw + Ui.dp(ctx, 4), baseY, unit);
             }
-            if (def.series.size() > 1 || s.label != null) c.drawText(labelFor(s), cx, b - Ui.dp(ctx, 2), label);
+            if (hasLabel && !inline) c.drawText(labelFor(s), cx, b - Ui.dp(ctx, 2), label);
         }
     }
 

@@ -88,7 +88,8 @@ final class TimeSeriesPanel extends PanelView {
                 float x = pl + (pr - pl) * (pt[i] - from) / (float) windowMs;
                 float y = (float) (pb - (pv[i] - lo) / (hi - lo) * (pb - pt0));
                 y = Math.max(pt0 - 4, Math.min(pb + 4, y));
-                if (i == 0) path.moveTo(x, y); else path.lineTo(x, y);
+                // leave a hole where the signal had no value (filled series stay joined so the area closes properly)
+                if (i == 0 || (!s.fill && pt[i] - pt[i - 1] > SignalEngine.MAX_INTEGRATION_GAP_MS)) path.moveTo(x, y); else path.lineTo(x, y);
             }
             if (s.fill) {
                 area.set(path);
@@ -134,7 +135,7 @@ final class TimeSeriesPanel extends PanelView {
             float w = tipText.measureText(lines[0]);
             for (int i = 0; i < rows; i++) {
                 Model.SeriesDef s = def.series.get(i);
-                double v = engine.series(s.signal).valueAt(at);
+                double v = engine.series(s.signal).valueAt(at, SignalEngine.MAX_INTEGRATION_GAP_MS);
                 lines[i + 1] = labelFor(s) + ": " + Ui.format(v, def.decimals < 0 ? 2 : def.decimals) + " " + unitFor(s);
                 w = Math.max(w, tipText.measureText(lines[i + 1]) + Ui.dp(getContext(), 14));
             }

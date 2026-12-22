@@ -1,7 +1,7 @@
 {
   "order": 3,
   "title": "Efficiency & range",
-  "_note": "Efficiency = energy drawn from the cluster's remaining-energy counter per distance driven (speed integrated), over a sliding window. Range = remaining energy / efficiency, so unlike the car's GoM it is just arithmetic on your recent driving. The counter may include a small unusable reserve, so treat range as slightly optimistic. Efficiency is only computed above 5 km/h average and the last good value is held while stopped. Trend compares the last 5 min with the last 15 min; the state only changes at +-8 % and returns to 'steady' inside +-3 % so it does not flicker. Edit window_s / enter / exit / thresholds to taste.",
+  "_note": "Efficiency = energy drawn from the cluster's remaining-energy counter per distance driven (speed integrated), over a sliding window. Range = remaining energy / efficiency, so unlike the car's GoM it is just arithmetic on your recent driving. The counter may include a small unusable reserve, so treat range as slightly optimistic. The 5 and 15 min figures need a 5 km/h average and hold the last good value while stopped. The 1 min one needs 15 km/h (250 m) and goes blank instead: the counter moves in steps of up to ~0.2 kWh, so over a shorter distance one step (or the regen of a single stop) swings it wildly. Trend compares the last 5 min with the last 15 min; the state only changes at +-8 % and returns to 'steady' inside +-3 % so it does not flicker. Edit window_s / enter / exit / thresholds to taste.",
   "signals": {
     "speed":      {"source": "hscan.getCarSpeed",       "unit": "km/h", "label": "Speed"},
     "energy_kwh": {"source": "cluster.batt_energy_raw", "unit": "kWh",  "label": "Remaining energy", "scale": 0.002},
@@ -19,7 +19,7 @@
     {"name": "kmh_1m",   "derive": "dist_km", "window_s": 60,  "unit": "km/h"},
     {"name": "kmh_5m",   "derive": "dist_km", "window_s": 300, "unit": "km/h"},
     {"name": "kmh_15m",  "derive": "dist_km", "window_s": 900, "unit": "km/h"},
-    {"name": "eff_1m",   "expr": "if(gt(kmh_1m, 5),  kw_1m  / kmh_1m  * 100, nan())", "hold": true, "unit": "kWh/100km", "label": "1 min"},
+    {"name": "eff_1m",   "expr": "if(gt(kmh_1m, 15), kw_1m  / kmh_1m  * 100, nan())", "unit": "kWh/100km", "label": "1 min"},
     {"name": "eff_5m",   "expr": "if(gt(kmh_5m, 5),  kw_5m  / kmh_5m  * 100, nan())", "hold": true, "unit": "kWh/100km", "label": "5 min"},
     {"name": "eff_15m",  "expr": "if(gt(kmh_15m, 5), kw_15m / kmh_15m * 100, nan())", "hold": true, "unit": "kWh/100km", "label": "15 min"},
     {"name": "eff_trip", "expr": "if(gt(dist_km, 1), trip_kwh / dist_km * 100, nan())", "hold": true, "unit": "kWh/100km", "label": "Trip"},
@@ -54,9 +54,9 @@
      "series": [{"signal": "energy_kwh", "color": "#B877D9"}]},
 
     {"type": "stat", "title": "Trip", "pos": [0, 23, 8, 4], "decimals": 1,
-     "series": [{"signal": "dist_km", "label": "km"}, {"signal": "trip_kwh", "label": "kWh used"}]},
+     "series": [{"signal": "dist_km", "label": "driven"}, {"signal": "trip_kwh", "label": "used"}]},
     {"type": "stat", "title": "Battery", "pos": [8, 23, 8, 4], "decimals": 1,
-     "series": [{"signal": "energy_kwh", "label": "kWh left"}, {"signal": "hv_soc", "label": "% SOC"}]},
+     "series": [{"signal": "energy_kwh", "label": "left"}, {"signal": "hv_soc", "label": "SOC"}]},
     {"type": "stat", "title": "Average battery power, 1 min (kW)", "pos": [16, 23, 8, 4], "signal": "kw_1m", "decimals": 1,
      "thresholds": [{"color": "#5794F2"}, {"value": 0, "color": "#73BF69"}, {"value": 40, "color": "#FF9830"}, {"value": 80, "color": "#F2495C"}]}
   ]

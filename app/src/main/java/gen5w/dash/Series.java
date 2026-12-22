@@ -106,11 +106,14 @@ public final class Series {
     }
 
     /** Value at (or just before) time {@code at}; NaN if there is none. */
-    public synchronized double valueAt(long at) {
+    public synchronized double valueAt(long at) { return valueAt(at, Long.MAX_VALUE); }
+
+    /** As {@link #valueAt(long)}, but NaN if that sample is more than {@code maxAge} ms older than {@code at}. */
+    public synchronized double valueAt(long at, long maxAge) {
         double result = Double.NaN;
         for (int i = size - 1; i >= 0; i--) {
             int k = index(i);
-            if (times[k] <= at) { result = values[k]; break; }
+            if (times[k] <= at) { if (at - times[k] <= maxAge) result = values[k]; break; }
         }
         return result;
     }

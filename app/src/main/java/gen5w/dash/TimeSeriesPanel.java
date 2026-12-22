@@ -42,14 +42,21 @@ final class TimeSeriesPanel extends PanelView {
         if (pr - pl < 20 || pb - pt0 < 20) return;
         long from = now - windowMs;
 
-        // y range
+        // y range, in display units
         double lo = def.min, hi = def.max;
+        if (!def.series.isEmpty()) {
+            Model.SeriesDef first = def.series.get(0);
+            boolean flip = units.inverts(unitFor(first));
+            lo = shown(first, flip ? def.max : def.min);
+            hi = shown(first, flip ? def.min : def.max);
+        }
         boolean any = false;
         double dMin = Double.POSITIVE_INFINITY, dMax = Double.NEGATIVE_INFINITY;
         for (Model.SeriesDef s : def.series) {
             if (engine.series(s.signal).stats(from, now, stats)) {
                 any = true;
-                dMin = Math.min(dMin, stats[0]); dMax = Math.max(dMax, stats[1]);
+                double a = shown(s, stats[0]), z = shown(s, stats[1]);
+                dMin = Math.min(dMin, Math.min(a, z)); dMax = Math.max(dMax, Math.max(a, z));
             }
         }
         if (Double.isNaN(lo) || Double.isNaN(hi)) {
@@ -86,7 +93,7 @@ final class TimeSeriesPanel extends PanelView {
             path.rewind();
             for (int i = 0; i < n; i++) {
                 float x = pl + (pr - pl) * (pt[i] - from) / (float) windowMs;
-                float y = (float) (pb - (pv[i] - lo) / (hi - lo) * (pb - pt0));
+                float y = (float) (pb - (shown(s, pv[i]) - lo) / (hi - lo) * (pb - pt0));
                 y = Math.max(pt0 - 4, Math.min(pb + 4, y));
                 // leave a hole where the signal had no value (filled series stay joined so the area closes properly)
                 if (i == 0 || (!s.fill && pt[i] - pt[i - 1] > SignalEngine.MAX_INTEGRATION_GAP_MS)) path.moveTo(x, y); else path.lineTo(x, y);
@@ -112,8 +119,8 @@ final class TimeSeriesPanel extends PanelView {
         float lx = pl, ly = b - Ui.dp(getContext(), 4);
         for (Model.SeriesDef s : def.series) {
             double v = current(s.signal);
-            String unit = unitFor(s);
-            String txt = labelFor(s) + "  " + Ui.format(v, def.decimals) + (unit.length() > 0 && !Double.isNaN(v) ? " " + unit : "");
+            String unit = shownUnit(s);
+            String txt = labelFor(s) + "  " + shownText(s, v, def.decimals) + (unit.length() > 0 && !Double.isNaN(v) ? " " + unit : "");
             line.setStyle(Paint.Style.FILL);
             line.setColor(s.color);
             c.drawRect(lx, ly - Ui.dp(getContext(), 8), lx + Ui.dp(getContext(), 10), ly - Ui.dp(getContext(), 4), line);
@@ -136,7 +143,7 @@ final class TimeSeriesPanel extends PanelView {
             for (int i = 0; i < rows; i++) {
                 Model.SeriesDef s = def.series.get(i);
                 double v = engine.series(s.signal).valueAt(at, SignalEngine.MAX_INTEGRATION_GAP_MS);
-                lines[i + 1] = labelFor(s) + ": " + Ui.format(v, def.decimals < 0 ? 2 : def.decimals) + " " + unitFor(s);
+                lines[i + 1] = labelFor(s) + ": " + shownText(s, v, def.decimals < 0 ? 2 : def.decimals) + " " + shownUnit(s);
                 w = Math.max(w, tipText.measureText(lines[i + 1]) + Ui.dp(getContext(), 14));
             }
             float bw = w + Ui.dp(getContext(), 12), bh = lh * lines.length + Ui.dp(getContext(), 8);

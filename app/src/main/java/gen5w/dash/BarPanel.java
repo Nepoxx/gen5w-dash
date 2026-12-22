@@ -31,8 +31,8 @@ final class BarPanel extends PanelView {
             float top = t + rowH * i;
             c.drawText(labelFor(s), l, top + rowH * 0.34f, label);
             double v = current(s.signal);
-            String u = unitFor(s);
-            String txt = Double.isNaN(v) ? "—" : Ui.format(v, def.decimals) + (u.length() > 0 ? " " + u : "");
+            String u = shownUnit(s);
+            String txt = Double.isNaN(v) ? "—" : shownText(s, v, def.decimals) + (u.length() > 0 ? " " + u : "");
             c.drawText(txt, r, top + rowH * 0.34f, value);
             float by = top + rowH * 0.46f;
             rect.set(l, by, r, by + barH);

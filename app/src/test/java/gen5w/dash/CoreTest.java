@@ -27,6 +27,7 @@ public final class CoreTest {
         stopAfterRegen();
         signedBits();
         model();
+        units();
         demo();
         recorder();
         System.out.println(checks + " checks, " + failures + " failures");
@@ -221,6 +222,32 @@ public final class CoreTest {
         check(min > -40, "1 min efficiency stays bounded through a regen stop: " + min);
         check(t - e.series("eff_1m").lastTime() > 30000, "1 min efficiency goes blank when stopped instead of freezing");
         check(t - e.series("eff_5m").lastTime() <= 250 && e.latest("eff_5m") > 0, "5 min efficiency still shown when stopped");
+    }
+
+    static void units() {
+        Units imp = new Units(true, true), m = Units.METRIC;
+        near(imp.value("km", 100), 62.1371192, "km to miles");
+        near(imp.value("km/h", 100), 62.1371192, "km/h to mph");
+        near(imp.value("kWh/100km", 20), 3.10685596, "20 kWh/100km = 3.1 mi/kWh");
+        check(imp.value("kWh/100km", 15) > imp.value("kWh/100km", 25), "using less gives more mi/kWh");
+        for (double v : new double[]{3, 0, -114}) {
+            near(imp.value("kWh/100km", v), 10, "mi/kWh capped at " + v);
+            check(imp.capped("kWh/100km", v), "marked as capped at " + v);
+        }
+        check(!imp.capped("kWh/100km", 20) && !m.capped("kWh/100km", -114) && !imp.capped("km", 500), "not capped");
+        check(Double.isNaN(imp.value("kWh/100km", Double.NaN)), "no efficiency stays NaN");
+        near(imp.value("°C", -40), -40, "-40 C = -40 F");
+        near(imp.value("°C", 100), 212, "100 C = 212 F");
+        near(imp.value("kWh", 42), 42, "energy unchanged");
+        check(Double.isNaN(imp.value("km", Double.NaN)), "NaN stays NaN");
+        check(imp.label("km").equals("mi") && imp.label("km/h").equals("mph") && imp.label("kWh/100km").equals("mi/kWh")
+            && imp.label("°C").equals("°F") && imp.label("kW").equals("kW"), "imperial labels");
+        check(imp.title("Range (km): estimates").equals("Range (mi): estimates"), "title km");
+        check(imp.title("Efficiency (kWh/100km), Speed km/h, Temp (°C)").equals("Efficiency (mi/kWh), Speed mph, Temp (°F)"), "title units");
+        near(m.value("km", 100), 100, "metric unchanged");
+        check(m.title("Range (km)").equals("Range (km)") && m.label("°C").equals("°C"), "metric names unchanged");
+        Units uk = new Units(true, false);
+        check(uk.label("km").equals("mi") && uk.label("°C").equals("°C"), "miles with celsius");
     }
 
     static void model() throws Exception {

@@ -10,11 +10,13 @@ public final class DashApp extends Application {
     DataRunner runner;
     SharedPreferences prefs;
     Storage.Loaded loaded = new Storage.Loaded();
+    Units units = Units.METRIC;
 
     @Override public void onCreate() {
         super.onCreate();
         instance = this;
         prefs = getSharedPreferences("gen5w", MODE_PRIVATE);
+        units = new Units(prefs.getBoolean("miles", false), prefs.getBoolean("fahrenheit", false));
         engine = new SignalEngine();
         runner = new DataRunner(this, engine);
         runner.demoMode = prefs.getBoolean("demo", false);
@@ -24,6 +26,11 @@ public final class DashApp extends Application {
     void reloadDashboards() {
         loaded = Storage.load(this);
         engine.configure(loaded.dashboards);
+    }
+
+    void setUnits(boolean miles, boolean fahrenheit) {
+        units = new Units(miles, fahrenheit);
+        prefs.edit().putBoolean("miles", miles).putBoolean("fahrenheit", fahrenheit).apply();
     }
 
     void setDemo(boolean on) {

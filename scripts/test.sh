@@ -9,7 +9,7 @@ if [ ! -r "$orgjson" ]; then
 fi
 out=build/test-classes
 rm -rf "$out"; mkdir -p "$out"
-core="Series Expr Model SignalEngine DemoSource Recorder"
+core="Series Expr Model SignalEngine DemoSource Recorder Units"
 files=(); for c in $core; do files+=("app/src/main/java/gen5w/dash/$c.java"); done
 javac -encoding UTF-8 -Xlint:-options -cp "$orgjson" -d "$out" "${files[@]}" app/src/test/java/gen5w/dash/CoreTest.java
 java -cp "$out:$orgjson" gen5w.dash.CoreTest

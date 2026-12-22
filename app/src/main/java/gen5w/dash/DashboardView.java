@@ -20,7 +20,7 @@ final class DashboardView extends ViewGroup implements PanelView.Host {
         setBackgroundColor(Ui.BG);
     }
 
-    void setDashboard(Model.Dashboard d, SignalEngine engine) {
+    void setDashboard(Model.Dashboard d, SignalEngine engine, Units units) {
         removeAllViews();
         panels.clear();
         focused = null;
@@ -29,6 +29,7 @@ final class DashboardView extends ViewGroup implements PanelView.Host {
         for (Model.PanelDef def : d.panels) {
             PanelView v = PanelView.create(getContext(), def, engine);
             v.host = this;
+            v.units = units;
             panels.add(v);
             addView(v);
         }

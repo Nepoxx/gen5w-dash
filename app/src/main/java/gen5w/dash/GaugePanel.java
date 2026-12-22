@@ -49,10 +49,10 @@ final class GaugePanel extends PanelView {
                 if (!def.thresholds.isEmpty()) arc.setColor(Model.colorFor(def.thresholds, v, def.thresholds.get(0).color));
                 c.drawArc(oval, 135, (float) (270 * f), false, arc);
             }
-            String txt = Ui.format(v, def.decimals);
+            String txt = shownText(s, v, def.decimals);
             Ui.fit(value, txt, size * 0.6f, size * 0.26f);
             c.drawText(txt, cx, cy + value.getTextSize() * 0.3f, value);
-            String u = unitFor(s);
+            String u = shownUnit(s);
             if (u.length() > 0) { unit.setTextSize(Math.max(Ui.dp(getContext(), 9), value.getTextSize() * 0.4f)); c.drawText(u, cx, cy + value.getTextSize() * 0.3f + unit.getTextSize() * 1.3f, unit); }
             c.drawText(labelFor(s), cx, b - Ui.dp(getContext(), 2), label);
         }

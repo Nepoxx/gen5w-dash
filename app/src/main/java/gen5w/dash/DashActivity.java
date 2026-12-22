@@ -8,10 +8,13 @@ import android.graphics.Typeface;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.SystemClock;
+import android.view.ContextThemeWrapper;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
 import android.widget.TextView;
 
 import java.util.ArrayList;
@@ -147,13 +150,14 @@ public final class DashActivity extends Activity {
             tabViews.get(i).setTextColor(i == idx ? Ui.TEXT : Ui.TEXT_DIM);
             tabViews.get(i).setTypeface(i == idx ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
         }
-        dashView.setDashboard(idx < list.size() ? list.get(idx) : null, app.engine);
+        dashView.setDashboard(idx < list.size() ? list.get(idx) : null, app.engine, app.units);
     }
 
     private void showMenu() {
         final boolean demo = app.runner.demoMode;
         final boolean rec = app.runner.recorder.isActive();
         final String[] items = {
+            "Settings…",
             demo ? "Demo data: ON  (tap to use the car)" : "Demo data: OFF  (tap to simulate an EV)",
             rec ? "Stop recording  (" + app.runner.recorder.rows() + " rows, " + app.runner.recorder.bytes() / 1024 + " KB)"
                 : "Record ALL signals to a CSV log",
@@ -168,18 +172,53 @@ public final class DashActivity extends Activity {
         new AlertDialog.Builder(this, AlertDialog.THEME_HOLO_DARK).setTitle("gen5w").setItems(items, new DialogInterface.OnClickListener() {
             @Override public void onClick(DialogInterface d, int which) {
                 switch (which) {
-                    case 0: app.setDemo(!demo); break;
-                    case 1: if (rec) app.stopRecording(); else app.startRecording(); break;
-                    case 2: startActivity(new Intent(DashActivity.this, ExplorerActivity.class)); break;
-                    case 3: showLogs(); break;
-                    case 4: app.reloadDashboards(); rebuildTabs(); if (!app.loaded.errors.isEmpty()) showErrors(); break;
-                    case 5: message("Import", Storage.importFromUsb(DashActivity.this)); app.reloadDashboards(); rebuildTabs(); break;
-                    case 6: message("Export", Storage.exportToUsb(DashActivity.this)); break;
-                    case 7: message("Reset", Storage.resetUser(DashActivity.this)); app.reloadDashboards(); rebuildTabs(); break;
+                    case 0: showSettings(); break;
+                    case 1: app.setDemo(!demo); break;
+                    case 2: if (rec) app.stopRecording(); else app.startRecording(); break;
+                    case 3: startActivity(new Intent(DashActivity.this, ExplorerActivity.class)); break;
+                    case 4: showLogs(); break;
+                    case 5: app.reloadDashboards(); rebuildTabs(); if (!app.loaded.errors.isEmpty()) showErrors(); break;
+                    case 6: message("Import", Storage.importFromUsb(DashActivity.this)); app.reloadDashboards(); rebuildTabs(); break;
+                    case 7: message("Export", Storage.exportToUsb(DashActivity.this)); break;
+                    case 8: message("Reset", Storage.resetUser(DashActivity.this)); app.reloadDashboards(); rebuildTabs(); break;
                     default: app.engine.clearHistory();
                 }
             }
         }).show();
+    }
+
+    private void showSettings() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int pad = (int) Ui.dp(this, 16);
+        box.setPadding(pad, pad / 2, pad, pad / 2);
+        final RadioButton miles = choice(box, "Distance and speed", "km, km/h, kWh/100km", "miles, mph, kWh/100mi", app.units.miles);
+        final RadioButton fahrenheit = choice(box, "Temperature", "°C", "°F", app.units.fahrenheit);
+        new AlertDialog.Builder(this, AlertDialog.THEME_HOLO_DARK).setTitle("Settings").setView(box)
+            .setPositiveButton("OK", new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface d, int w) {
+                    app.setUnits(miles.isChecked(), fahrenheit.isChecked());
+                    select(selected);
+                }
+            }).setNegativeButton("Cancel", null).show();
+    }
+
+    /** Adds a titled either/or row to {@code box}; returns the second button, checked when that one is picked. */
+    private RadioButton choice(LinearLayout box, String title, String first, String second, boolean useSecond) {
+        box.addView(label(title, Ui.ACCENT, 14, true));
+        RadioGroup group = new RadioGroup(new ContextThemeWrapper(this, android.R.style.Theme_Holo));
+        group.setOrientation(LinearLayout.HORIZONTAL);
+        RadioButton[] buttons = new RadioButton[2];
+        for (int i = 0; i < 2; i++) {
+            buttons[i] = new RadioButton(group.getContext());
+            buttons[i].setId(i + 1);
+            buttons[i].setText(i == 0 ? first : second);
+            buttons[i].setPadding(buttons[i].getPaddingLeft(), 0, (int) Ui.dp(this, 24), 0);
+            group.addView(buttons[i]);
+        }
+        group.check(useSecond ? 2 : 1);
+        box.addView(group);
+        return buttons[1];
     }
 
     private void showLogs() {

@@ -15,6 +15,7 @@ abstract class PanelView extends View {
     final Model.PanelDef def;
     final SignalEngine engine;
     Host host;
+    Units units = Units.METRIC;
     long now;
     long windowMs = 60000;
     float cursorX = Float.NaN;
@@ -62,6 +63,15 @@ abstract class PanelView extends View {
         return engine.unit(s.signal);
     }
 
+    /** A signal value converted for display. Thresholds and bar/gauge fill keep using the unconverted one. */
+    double shown(Model.SeriesDef s, double v) { return units.value(unitFor(s), v); }
+
+    String shownUnit(Model.SeriesDef s) { return units.label(unitFor(s)); }
+
+    String shownText(Model.SeriesDef s, double v, int decimals) {
+        return units.capped(unitFor(s), v) ? Ui.format(Units.MAX_MI_PER_KWH, 0) + "+" : Ui.format(shown(s, v), decimals);
+    }
+
     String labelFor(Model.SeriesDef s) { return s.label != null ? s.label : engine.label(s.signal); }
 
     @Override protected void onDraw(Canvas c) {
@@ -71,7 +81,7 @@ abstract class PanelView extends View {
         c.drawRoundRect(frame, radius, radius, border);
         float top = pad;
         if (showsTitle() && def.title.length() > 0) {
-            c.drawText(def.title, pad, pad + title.getTextSize() * 0.85f, title);
+            c.drawText(units.title(def.title), pad, pad + title.getTextSize() * 0.85f, title);
             top = titleH;
         }
         drawBody(c, pad, top, getWidth() - pad, getHeight() - pad);

@@ -12,6 +12,8 @@ gauges and bar gauges on a fit-to-screen grid, defined in plain JSON.
 - **Panels**: `timeseries` (auto-scaling axis, fill, legend with live values, drag for a crosshair tooltip),
   `stat` (big number + sparkline, threshold colours), `gauge` (270° arc), `bar` (horizontal bars, e.g. temperatures).
 - Tap a panel to focus it full screen; time range 30s/1m/5m/15m; pause to inspect.
+- **Units** (MENU → Settings): km (kWh/100km) or miles (mi/kWh, topping out at "10+"), °C or °F. Only the display is converted: dashboard JSON (units,
+  thresholds, `min`/`max`) and recordings stay metric. Assumes the car reports metric values; untested on a car set to miles.
 - **Derived signals**: `"expr": "hv_v * hv_a / 1000"` (motor kW from pack volts × amps), and
   `"integrate": "motor_kw"` (kWh used). Expressions support `+ - * / ^`, `abs min max sqrt pow clamp`.
 - **Signal explorer** (MENU → Signal explorer): lists every numeric getter on the head unit's OEM services

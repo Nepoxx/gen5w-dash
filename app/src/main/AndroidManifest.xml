@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="gen5w.dash" android:versionCode="9" android:versionName="0.1.8">
+    package="gen5w.dash" android:versionCode="10" android:versionName="0.1.9">
     <uses-sdk android:minSdkVersion="19" android:targetSdkVersion="19" />
     <!-- Only for exporting dashboards / signal snapshots to a USB stick. Reading the car needs no permission. -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />

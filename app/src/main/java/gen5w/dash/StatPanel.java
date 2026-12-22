@@ -30,7 +30,7 @@ final class StatPanel extends PanelView {
 
     @Override void drawBody(Canvas c, float l, float t, float r, float b) {
         Context ctx = getContext();
-        c.drawText(def.title, l, t + title.getTextSize() * 0.85f - Ui.dp(ctx, 2), title);
+        c.drawText(units.title(def.title), l, t + title.getTextSize() * 0.85f - Ui.dp(ctx, 2), title);
         float top = t + Ui.dp(ctx, 20);
         int n = Math.max(1, def.series.size());
         float cw = (r - l) / n;
@@ -42,12 +42,12 @@ final class StatPanel extends PanelView {
             if (!def.thresholds.isEmpty() && !Double.isNaN(v)) color = Model.colorFor(def.thresholds, v, def.thresholds.get(0).color);
             if (def.spark) drawSpark(c, s, cl + 2, top, cr - 2, b, color);
 
-            String unitText = unitFor(s);
+            String unitText = shownUnit(s);
             boolean hasLabel = def.series.size() > 1 || s.label != null;
             // Too short to stack a label under the number: put it beside the unit instead.
             boolean inline = hasLabel && b - top < Ui.dp(ctx, 40);
             if (inline) unitText = (unitText + " " + labelFor(s)).trim();
-            String txt = Double.isNaN(v) || !def.texts.containsKey(Math.round(v)) ? Ui.format(v, def.decimals) : def.texts.get(Math.round(v));
+            String txt = Double.isNaN(v) || !def.texts.containsKey(Math.round(v)) ? shownText(s, v, def.decimals) : def.texts.get(Math.round(v));
             float avail = cw - Ui.dp(ctx, 8);
             float uw = (Double.isNaN(v) && !inline) || unitText.length() == 0 ? 0 : unit.measureText(unitText) + Ui.dp(ctx, 4);
             float maxSize = Math.min((b - top) * (inline ? 0.9f : 0.6f), Ui.dp(ctx, 72));
@@ -70,13 +70,14 @@ final class StatPanel extends PanelView {
         long from = now - windowMs;
         if (!engine.series(s.signal).stats(from, now, stats)) return;
         int n = engine.series(s.signal).decimate(from, now, pt, pv);
-        double lo = stats[0], hi = stats[1];
+        double a = shown(s, stats[0]), z = shown(s, stats[1]);
+        double lo = Math.min(a, z), hi = Math.max(a, z);
         if (hi - lo < 1e-9) { hi = lo + 1; }
         float top = t + (b - t) * 0.62f;
         path.rewind();
         for (int i = 0; i < n; i++) {
             float x = l + (r - l) * (pt[i] - from) / (float) windowMs;
-            float y = (float) (b - (pv[i] - lo) / (hi - lo) * (b - top));
+            float y = (float) (b - (shown(s, pv[i]) - lo) / (hi - lo) * (b - top));
             if (i == 0) path.moveTo(x, y); else path.lineTo(x, y);
         }
         spark.setColor(Ui.alpha(color, 150));
